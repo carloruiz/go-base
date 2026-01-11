@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# Skip rebuild if SKIP_BUILD is set
+if [ -n "$SKIP_BUILD" ]; then
+    exit 0
+fi
+
+# Get the current branch
+branch=$(git rev-parse --abbrev-ref HEAD)
+
+# Only rebuild when on main/master
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+    echo "[post-merge] Rebuilding after pull from $branch..."
+    make build
+fi

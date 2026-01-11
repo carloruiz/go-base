@@ -1,0 +1,19 @@
+linters:
+  enable:
+    - depguard
+    - forbidigo
+
+linters-settings:
+  forbidigo:
+    forbid:
+      - p: ^fmt\.Errorf$
+        msg: "Use github.com/cockroachdb/errors.Errorf instead"
+
+  depguard:
+    rules:
+      main:
+        deny:
+          - pkg: "errors"
+            desc: "Use github.com/cockroachdb/errors instead"
+          - pkg: "log"
+            desc: "Use github.com/carloruiz/compliance/internal/logging instead"

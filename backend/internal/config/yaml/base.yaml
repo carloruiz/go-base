@@ -1,0 +1,4 @@
+port: 8080
+debug_port: 6060
+jwt_secret: "your-secret-key"
+drain_delay: 0s

@@ -1,0 +1,150 @@
+package config
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"fmt"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/carloruiz/compliance/internal/secretstore"
+	"github.com/cockroachdb/errors"
+	"github.com/spf13/viper"
+)
+
+//go:embed yaml/*.yaml
+var configFS embed.FS
+
+// Config holds application configuration.
+type Config struct {
+	// Env specifies the runtime environment (development, staging, production).
+	Env Env `mapstructure:"env"`
+	// Port is the primary HTTP server port.
+	Port int `mapstructure:"port"`
+	// DebugPort is the port for debug/profiling endpoints.
+	DebugPort int `mapstructure:"debug_port"`
+	// JWTSecret is the secret key used for signing and verifying JWT tokens.
+	JWTSecret string `mapstructure:"jwt_secret"`
+	// DrainDelay is the duration to wait for in-flight requests to complete during graceful shutdown.
+	DrainDelay time.Duration `mapstructure:"drain_delay"`
+	// OtelEndpoint is the OTLP endpoint for shipping logs and metrics (e.g., "otel.datadoghq.com:4317").
+	OtelEndpoint string `mapstructure:"otel_endpoint"`
+	// DatadogAPIKey is the API key for authenticating with Datadog.
+	DatadogAPIKey string `mapstructure:"datadog_api_key"`
+	// GCPProject is the GCP project ID for accessing cloud resources.
+	GCPProject string `mapstructure:"gcp_project"`
+}
+
+// String returns a string representation of the config with secrets redacted.
+func (c Config) String() string {
+	v := reflect.ValueOf(c)
+	t := v.Type()
+
+	var parts []string
+	for i := range v.NumField() {
+		field := t.Field(i)
+		value := v.Field(i)
+
+		name := field.Name
+		nameLower := strings.ToLower(name)
+
+		var valStr string
+		if strings.Contains(nameLower, "pass") ||
+			strings.Contains(nameLower, "key") ||
+			strings.Contains(nameLower, "secret") {
+			if value.String() != "" {
+				valStr = "************"
+			}
+		} else {
+			valStr = fmt.Sprintf("%v", value.Interface())
+		}
+
+		parts = append(parts, fmt.Sprintf("%s:%s", name, valStr))
+	}
+
+	return "Config{" + strings.Join(parts, " ") + "}"
+}
+
+// Load loads configuration with precedence: base < env-specific < global secrets < env secrets < env vars.
+func Load() (Config, error) {
+	v := viper.New()
+
+	// Enable env var overrides (highest precedence)
+	v.AutomaticEnv()
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+
+	// Load base config
+	v.SetConfigType("yaml")
+	baseFile, err := configFS.Open("yaml/base.yaml")
+	if err != nil {
+		return Config{}, errors.Wrap(err, "failed to open base config")
+	}
+	defer baseFile.Close()
+
+	if err := v.ReadConfig(baseFile); err != nil {
+		return Config{}, errors.Wrap(err, "failed to read base config")
+	}
+
+	// Determine environment (default to development)
+	env := Env(v.GetString("env"))
+	if env == "" {
+		env = Development
+	}
+
+	// Merge environment-specific config
+	envFile, err := configFS.Open("yaml/" + string(env) + ".yaml")
+	if err == nil {
+		defer envFile.Close()
+		if err := v.MergeConfig(envFile); err != nil {
+			return Config{}, errors.Wrapf(err, "failed to merge %s config", env)
+		}
+	}
+
+	// Merge secrets from GCP Secret Manager if gcp_project is configured
+	gcpProject := v.GetString("gcp_project")
+	if gcpProject != "" {
+		store, err := secretstore.NewGCPSecretStore(context.Background(), gcpProject)
+		if err != nil {
+			return Config{}, errors.Wrap(err, "failed to create secret store")
+		}
+		if err := mergeSecrets(v, store, env); err != nil {
+			return Config{}, errors.Wrap(err, "failed to merge secrets")
+		}
+	}
+
+	// Unmarshal into struct
+	var cfg Config
+	if err := v.Unmarshal(&cfg); err != nil {
+		return Config{}, errors.Wrap(err, "failed to unmarshal config")
+	}
+	cfg.Env = env
+
+	return cfg, nil
+}
+
+const secretName = "server/config"
+
+func mergeSecrets(v *viper.Viper, store secretstore.SecretStore, env Env) error {
+	ctx := context.Background()
+	defer store.Close()
+
+	// Merge global secrets
+	globalPath := fmt.Sprintf("global/%s", secretName)
+	if data, err := store.Get(ctx, globalPath); err == nil {
+		if err := v.MergeConfig(bytes.NewReader(data)); err != nil {
+			return errors.Wrap(err, "failed to merge global secrets")
+		}
+	}
+
+	// Merge environment-specific secrets (overrides global)
+	envPath := fmt.Sprintf("%s/%s", env, secretName)
+	if data, err := store.Get(ctx, envPath); err == nil {
+		if err := v.MergeConfig(bytes.NewReader(data)); err != nil {
+			return errors.Wrapf(err, "failed to merge %s secrets", env)
+		}
+	}
+
+	return nil
+}

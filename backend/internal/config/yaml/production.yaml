@@ -1,0 +1,2 @@
+# Production environment overrides
+drain_delay: 30s
