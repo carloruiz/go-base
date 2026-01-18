@@ -24,7 +24,7 @@ func main() {
 	}
 
 	// Initialize logging after otel so OTLP core is available
-	logging.Init(logging.NewLogger())
+	logging.Init(logging.NewLogger(cfg.JSONLogging))
 
 	logging.Infof(ctx, "loaded config: %s", cfg)
 

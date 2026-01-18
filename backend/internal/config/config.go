@@ -3,19 +3,18 @@ package config
 import (
 	"bytes"
 	"context"
-	"embed"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
 
+	"github.com/carloruiz/compliance/internal/logging"
 	"github.com/carloruiz/compliance/internal/secretstore"
 	"github.com/cockroachdb/errors"
 	"github.com/spf13/viper"
 )
-
-//go:embed yaml/*.yaml
-var configFS embed.FS
 
 // Config holds application configuration.
 type Config struct {
@@ -35,6 +34,10 @@ type Config struct {
 	DatadogAPIKey string `mapstructure:"datadog_api_key"`
 	// GCPProject is the GCP project ID for accessing cloud resources.
 	GCPProject string `mapstructure:"gcp_project"`
+	// JSONLogging enables JSON-formatted log output. Defaults to true.
+	JSONLogging bool `mapstructure:"json_logging"`
+	// MetricsPrefix is the prefix added to all exported metrics (e.g., "compliance").
+	MetricsPrefix string `mapstructure:"metrics_prefix"`
 }
 
 // String returns a string representation of the config with secrets redacted.
@@ -75,9 +78,15 @@ func Load() (Config, error) {
 	v.AutomaticEnv()
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 
+	// Determine config directory (default to ./config)
+	configDir := os.Getenv("CONFIG_DIR")
+	if configDir == "" {
+		configDir = "config"
+	}
+
 	// Load base config
 	v.SetConfigType("yaml")
-	baseFile, err := configFS.Open("yaml/base.yaml")
+	baseFile, err := os.Open(filepath.Join(configDir, "base.yaml"))
 	if err != nil {
 		return Config{}, errors.Wrap(err, "failed to open base config")
 	}
@@ -94,7 +103,7 @@ func Load() (Config, error) {
 	}
 
 	// Merge environment-specific config
-	envFile, err := configFS.Open("yaml/" + string(env) + ".yaml")
+	envFile, err := os.Open(filepath.Join(configDir, string(env)+".yaml"))
 	if err == nil {
 		defer envFile.Close()
 		if err := v.MergeConfig(envFile); err != nil {
@@ -105,6 +114,7 @@ func Load() (Config, error) {
 	// Merge secrets from GCP Secret Manager if gcp_project is configured
 	gcpProject := v.GetString("gcp_project")
 	if gcpProject != "" {
+		logging.Infof(context.Background(), "loading config secrets from GCP Secret Manager")
 		store, err := secretstore.NewGCPSecretStore(context.Background(), gcpProject)
 		if err != nil {
 			return Config{}, errors.Wrap(err, "failed to create secret store")

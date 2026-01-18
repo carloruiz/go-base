@@ -23,10 +23,34 @@ func Init(logger *zap.Logger) {
 	})
 }
 
-// NewLogger creates a new zap logger that writes JSON to stdout.
+// NewLogger creates a logger based on the provided options.
+// If jsonLogging is true, returns a production logger; otherwise returns a local development logger.
+func NewLogger(jsonLogging bool) *zap.Logger {
+	if jsonLogging {
+		return NewProductionLogger()
+	}
+	return NewLocalLogger()
+}
+
+// NewLocalLogger creates a simple development logger with human-readable console output.
+// Use this for local development when OTEL is not configured.
+func NewLocalLogger() *zap.Logger {
+	cfg := zap.NewDevelopmentConfig()
+	cfg.EncoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder
+	cfg.EncoderConfig.ConsoleSeparator = " "
+	cfg.EncoderConfig.EncodeCaller = callerWithSeparator
+	logger, _ := cfg.Build(zap.AddCallerSkip(1))
+	return logger
+}
+
+// callerWithSeparator encodes the caller and appends " |" for visual separation before the message.
+func callerWithSeparator(caller zapcore.EntryCaller, enc zapcore.PrimitiveArrayEncoder) {
+	enc.AppendString(caller.TrimmedPath() + " |")
+}
+
+// NewProductionLogger creates a zap logger that writes JSON to stdout.
 // If an OTLP LoggerProvider is configured, logs are also sent to OTLP.
-func NewLogger() *zap.Logger {
-	// JSON stdout core
+func NewProductionLogger() *zap.Logger {
 	prodConfig := zap.NewProductionConfig()
 	prodConfig.EncoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
 	stdoutLogger, _ := prodConfig.Build()
@@ -39,13 +63,13 @@ func NewLogger() *zap.Logger {
 		cores = append(cores, otelCore)
 	}
 
-	return zap.New(zapcore.NewTee(cores...))
+	return zap.New(zapcore.NewTee(cores...), zap.AddCaller(), zap.AddCallerSkip(1))
 }
 
 // logger returns the global logger, initializing a default production logger if needed.
 func logger() *zap.Logger {
 	if globalLogger == nil {
-		l, _ := zap.NewProduction()
+		l, _ := zap.NewProduction(zap.AddCallerSkip(1))
 		globalLogger = l
 	}
 	return globalLogger

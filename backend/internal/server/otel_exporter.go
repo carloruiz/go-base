@@ -2,34 +2,81 @@ package server
 
 import (
 	"context"
+	"log"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/carloruiz/compliance/internal/config"
 	"github.com/cockroachdb/errors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
-	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
+	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/prometheus"
 	"go.opentelemetry.io/otel/log/global"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"google.golang.org/grpc/credentials"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"go.opentelemetry.io/otel/sdk/resource"
+	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 )
+
+// otelErrorHandler filters out noisy errors from the OTLP exporter.
+type otelErrorHandler struct{}
+
+func (otelErrorHandler) Handle(err error) {
+	if strings.Contains(err.Error(), "Payload is empty") {
+		return
+	}
+	// Log other errors using standard log (otel errors happen before our logger may be ready)
+	log.Printf("otel error: %v", err)
+}
 
 // OtelShutdownFunc is a function that shuts down otel resources.
 type OtelShutdownFunc func(context.Context) error
+
+// extractPackageName extracts the last segment from a package path.
+// For example, "github.com/carloruiz/compliance/server" returns "server".
+func extractPackageName(scopeName string) string {
+	if idx := strings.LastIndex(scopeName, "/"); idx != -1 {
+		return scopeName[idx+1:]
+	}
+	return scopeName
+}
+
+// newResource creates a resource with common attributes for all telemetry.
+func newResource(cfg config.Config) (*resource.Resource, error) {
+	hostname, _ := os.Hostname()
+	return resource.Merge(
+		resource.Default(),
+		resource.NewWithAttributes(
+			semconv.SchemaURL,
+			semconv.ServiceName(cfg.MetricsPrefix),
+			semconv.DeploymentEnvironment(string(cfg.Env)),
+			semconv.HostName(hostname),
+		),
+	)
+}
 
 // InitOtel initializes the global MeterProvider and LoggerProvider.
 // Always uses Prometheus exporter for local metric scraping.
 // If OtelEndpoint is configured, also adds OTLP exporters for remote shipping.
 // Returns a shutdown function that should be called on application exit.
 func InitOtel(ctx context.Context, cfg config.Config) (OtelShutdownFunc, error) {
+	// Suppress noisy "empty payload" errors from OTLP exporter
+	otel.SetErrorHandler(otelErrorHandler{})
+
+	res, err := newResource(cfg)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to create otel resource")
+	}
+
 	var shutdowns []func(context.Context) error
 
 	// Initialize metrics
-	meterProvider, err := initMetrics(ctx, cfg)
+	meterProvider, err := initMetrics(ctx, cfg, res)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +85,7 @@ func InitOtel(ctx context.Context, cfg config.Config) (OtelShutdownFunc, error) 
 
 	// Initialize logs (only if OTLP endpoint is configured)
 	if cfg.OtelEndpoint != "" {
-		logProvider, err := initLogs(ctx, cfg)
+		logProvider, err := initLogs(ctx, cfg, res)
 		if err != nil {
 			return nil, err
 		}
@@ -60,8 +107,24 @@ func InitOtel(ctx context.Context, cfg config.Config) (OtelShutdownFunc, error) 
 	}, nil
 }
 
-func initMetrics(ctx context.Context, cfg config.Config) (*sdkmetric.MeterProvider, error) {
+func initMetrics(ctx context.Context, cfg config.Config, res *resource.Resource) (*sdkmetric.MeterProvider, error) {
 	var opts []sdkmetric.Option
+
+	// Add resource attributes (hostname, service name, etc.)
+	opts = append(opts, sdkmetric.WithResource(res))
+
+	// Add view to prefix all metrics if configured
+	if cfg.MetricsPrefix != "" {
+		opts = append(opts, sdkmetric.WithView(func(i sdkmetric.Instrument) (sdkmetric.Stream, bool) {
+			pkgName := extractPackageName(i.Scope.Name)
+			s := sdkmetric.Stream{
+				Name:        cfg.MetricsPrefix + "." + pkgName + "." + i.Name,
+				Description: i.Description,
+				Unit:        i.Unit,
+			}
+			return s, true
+		}))
+	}
 
 	// Always add Prometheus exporter for local scraping
 	promExporter, err := prometheus.New()
@@ -72,17 +135,17 @@ func initMetrics(ctx context.Context, cfg config.Config) (*sdkmetric.MeterProvid
 
 	// Add OTLP exporter if endpoint is configured
 	if cfg.OtelEndpoint != "" {
-		otlpOpts := []otlpmetricgrpc.Option{
-			otlpmetricgrpc.WithEndpoint(cfg.OtelEndpoint),
-			otlpmetricgrpc.WithTLSCredentials(credentials.NewClientTLSFromCert(nil, "")),
+		otlpOpts := []otlpmetrichttp.Option{
+			otlpmetrichttp.WithEndpoint(cfg.OtelEndpoint),
+			otlpmetrichttp.WithTemporalitySelector(deltaTemporalitySelector),
 		}
 		if cfg.DatadogAPIKey != "" {
-			otlpOpts = append(otlpOpts, otlpmetricgrpc.WithHeaders(map[string]string{
+			otlpOpts = append(otlpOpts, otlpmetrichttp.WithHeaders(map[string]string{
 				"dd-api-key": cfg.DatadogAPIKey,
 			}))
 		}
 
-		otlpExporter, err := otlpmetricgrpc.New(ctx, otlpOpts...)
+		otlpExporter, err := otlpmetrichttp.New(ctx, otlpOpts...)
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to create otlp metrics exporter")
 		}
@@ -94,25 +157,47 @@ func initMetrics(ctx context.Context, cfg config.Config) (*sdkmetric.MeterProvid
 	return sdkmetric.NewMeterProvider(opts...), nil
 }
 
-func initLogs(ctx context.Context, cfg config.Config) (*sdklog.LoggerProvider, error) {
-	otlpOpts := []otlploggrpc.Option{
-		otlploggrpc.WithEndpoint(cfg.OtelEndpoint),
-		otlploggrpc.WithTLSCredentials(credentials.NewClientTLSFromCert(nil, "")),
+// deltaTemporalitySelector returns delta temporality for all instrument kinds.
+// Datadog requires delta temporality for OTLP metrics.
+func deltaTemporalitySelector(kind sdkmetric.InstrumentKind) metricdata.Temporality {
+	return metricdata.DeltaTemporality
+}
+
+func initLogs(ctx context.Context, cfg config.Config, res *resource.Resource) (*sdklog.LoggerProvider, error) {
+	otlpOpts := []otlploghttp.Option{
+		otlploghttp.WithEndpoint(cfg.OtelEndpoint),
+		otlploghttp.WithHTTPClient(&http.Client{Transport: &loggingTransport{http.DefaultTransport}}),
 	}
 	if cfg.DatadogAPIKey != "" {
-		otlpOpts = append(otlpOpts, otlploggrpc.WithHeaders(map[string]string{
+		otlpOpts = append(otlpOpts, otlploghttp.WithHeaders(map[string]string{
 			"dd-api-key": cfg.DatadogAPIKey,
 		}))
 	}
 
-	exporter, err := otlploggrpc.New(ctx, otlpOpts...)
+	exporter, err := otlploghttp.New(ctx, otlpOpts...)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to create otlp log exporter")
 	}
 
 	return sdklog.NewLoggerProvider(
+		sdklog.WithResource(res),
 		sdklog.WithProcessor(sdklog.NewBatchProcessor(exporter)),
 	), nil
+}
+
+// loggingTransport wraps an http.RoundTripper to log responses (for debugging).
+type loggingTransport struct {
+	base http.RoundTripper
+}
+
+func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err != nil {
+		log.Printf("[DEBUG] OTLP log request to %s failed: %v", req.URL, err)
+		return resp, err
+	}
+	log.Printf("[DEBUG] OTLP log request to %s: %s", req.URL, resp.Status)
+	return resp, nil
 }
 
 // MetricsHandler returns an http.Handler for the Prometheus metrics endpoint.

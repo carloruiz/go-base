@@ -7,12 +7,10 @@ import (
 	"github.com/carloruiz/compliance/cmd/admin-cli/cmd"
 	"github.com/carloruiz/compliance/internal/config"
 	"github.com/carloruiz/compliance/internal/logging"
-	"go.uber.org/zap"
 )
 
 func main() {
-	logger, _ := zap.NewProduction()
-	logging.Init(logger)
+	logging.Init(logging.NewLocalLogger())
 	defer func() { _ = logging.Sync() }()
 
 	ctx := context.Background()
@@ -21,6 +19,7 @@ func main() {
 	if err != nil {
 		logging.Fatalf(ctx, "failed to load config: %v", err)
 	}
+	logging.Infof(ctx, "loaded config: %s", cfg)
 
 	if err := cmd.Execute(ctx, cfg); err != nil {
 		os.Exit(1)
