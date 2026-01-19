@@ -16,6 +16,40 @@ import (
 	"github.com/spf13/viper"
 )
 
+// DatabaseConfig holds database connection configuration.
+type DatabaseConfig struct {
+	Host            string        `mapstructure:"host"`
+	Port            int           `mapstructure:"port"`
+	User            string        `mapstructure:"user"`
+	Password        string        `mapstructure:"password"`
+	Name            string        `mapstructure:"name"`
+	SSLMode         string        `mapstructure:"ssl_mode"`
+	MaxConns        int32         `mapstructure:"max_conns"`
+	MinConns        int32         `mapstructure:"min_conns"`
+	MaxConnLifetime time.Duration `mapstructure:"max_conn_lifetime"`
+	MaxConnIdleTime time.Duration `mapstructure:"max_conn_idle_time"`
+}
+
+// URL returns the full database connection string.
+func (d DatabaseConfig) URL() string {
+	if d.Password == "" {
+		return fmt.Sprintf("postgres://%s@%s:%d/%s?sslmode=%s",
+			d.User, d.Host, d.Port, d.Name, d.SSLMode)
+	}
+	return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=%s",
+		d.User, d.Password, d.Host, d.Port, d.Name, d.SSLMode)
+}
+
+// String returns the connection string with password redacted.
+func (d DatabaseConfig) String() string {
+	password := ""
+	if d.Password != "" {
+		password = "****"
+	}
+	return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=%s",
+		d.User, password, d.Host, d.Port, d.Name, d.SSLMode)
+}
+
 // Config holds application configuration.
 type Config struct {
 	// Env specifies the runtime environment (development, staging, production).
@@ -38,6 +72,8 @@ type Config struct {
 	JSONLogging bool `mapstructure:"json_logging"`
 	// MetricsPrefix is the prefix added to all exported metrics (e.g., "compliance").
 	MetricsPrefix string `mapstructure:"metrics_prefix"`
+	// Database holds database connection configuration.
+	Database DatabaseConfig `mapstructure:"database"`
 }
 
 // String returns a string representation of the config with secrets redacted.

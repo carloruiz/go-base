@@ -6,3 +6,15 @@ gcp_project: "compliance-484015"
 json_logging: true
 otel_endpoint: otlp.us5.datadoghq.com
 metrics_prefix: compliance
+
+database:
+  host: localhost
+  port: 26258
+  user: webserver
+  password: ""
+  name: compliance_db
+  ssl_mode: disable
+  max_conns: 5
+  min_conns: 1
+  max_conn_lifetime: 30m
+  max_conn_idle_time: 10m

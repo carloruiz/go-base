@@ -7,6 +7,7 @@ import (
 	"github.com/carloruiz/compliance/internal/gen"
 	"github.com/cockroachdb/errors"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 )
 
 var (
@@ -19,12 +20,13 @@ const userContextKey contextKey = "user"
 
 // User represents the authenticated user from a JWT token.
 type User struct {
-	UserID    string
-	Email     string
-	Name      string
-	Roles     []string
-	IssuedAt  int64
-	ExpiresAt int64
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+	Email          string
+	Name           string
+	Roles          []string
+	IssuedAt       int64
+	ExpiresAt      int64
 }
 
 // SecurityHandler implements gen.SecurityHandler.
@@ -70,9 +72,25 @@ func (s *SecurityHandler) parseAndValidateToken(tokenString string) (*User, erro
 
 	user := &User{}
 
-	if sub, ok := claims["sub"].(string); ok {
-		user.UserID = sub
+	sub, ok := claims["sub"].(string)
+	if !ok || sub == "" {
+		return nil, errors.Wrap(ErrInvalidToken, "missing sub claim")
 	}
+	userID, err := uuid.Parse(sub)
+	if err != nil {
+		return nil, errors.Wrap(ErrInvalidToken, "sub is not a valid UUID")
+	}
+	user.UserID = userID
+
+	orgIDStr, ok := claims["organization_id"].(string)
+	if !ok || orgIDStr == "" {
+		return nil, errors.Wrap(ErrInvalidToken, "missing organization_id claim")
+	}
+	orgID, err := uuid.Parse(orgIDStr)
+	if err != nil {
+		return nil, errors.Wrap(ErrInvalidToken, "organization_id is not a valid UUID")
+	}
+	user.OrganizationID = orgID
 
 	if email, ok := claims["email"].(string); ok {
 		user.Email = email
@@ -99,7 +117,7 @@ func (s *SecurityHandler) parseAndValidateToken(tokenString string) (*User, erro
 	}
 
 	if user.ExpiresAt > 0 && user.ExpiresAt < time.Now().Unix() {
-		return nil, ErrInvalidToken
+		return nil, errors.Wrap(ErrInvalidToken, "token expired")
 	}
 
 	return user, nil

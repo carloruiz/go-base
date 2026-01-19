@@ -2,6 +2,12 @@
 
 package gen
 
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
 type BearerAuth struct {
 	Token string
 	Roles []string
@@ -26,6 +32,158 @@ func (s *BearerAuth) SetToken(val string) {
 func (s *BearerAuth) SetRoles(val []string) {
 	s.Roles = val
 }
+
+// Ref: #/components/schemas/Conversation
+type Conversation struct {
+	ID        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *Conversation) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetTitle returns the value of Title.
+func (s *Conversation) GetTitle() string {
+	return s.Title
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Conversation) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Conversation) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *Conversation) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *Conversation) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Conversation) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Conversation) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// Ref: #/components/schemas/ConversationWithMessages
+type ConversationWithMessages struct {
+	ID        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	Messages  []Message `json:"messages"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *ConversationWithMessages) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetTitle returns the value of Title.
+func (s *ConversationWithMessages) GetTitle() string {
+	return s.Title
+}
+
+// GetMessages returns the value of Messages.
+func (s *ConversationWithMessages) GetMessages() []Message {
+	return s.Messages
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ConversationWithMessages) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ConversationWithMessages) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *ConversationWithMessages) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetTitle sets the value of Title.
+func (s *ConversationWithMessages) SetTitle(val string) {
+	s.Title = val
+}
+
+// SetMessages sets the value of Messages.
+func (s *ConversationWithMessages) SetMessages(val []Message) {
+	s.Messages = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ConversationWithMessages) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ConversationWithMessages) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+func (*ConversationWithMessages) createConversationRes() {}
+func (*ConversationWithMessages) getConversationRes()    {}
+
+// Ref: #/components/schemas/CreateConversationRequest
+type CreateConversationRequest struct {
+	// First message content. Title will be auto-generated from this.
+	Content string `json:"content"`
+}
+
+// GetContent returns the value of Content.
+func (s *CreateConversationRequest) GetContent() string {
+	return s.Content
+}
+
+// SetContent sets the value of Content.
+func (s *CreateConversationRequest) SetContent(val string) {
+	s.Content = val
+}
+
+// DeleteConversationNoContent is response for DeleteConversation operation.
+type DeleteConversationNoContent struct{}
+
+func (*DeleteConversationNoContent) deleteConversationRes() {}
+
+type DeleteConversationNotFound ErrorResponse
+
+func (*DeleteConversationNotFound) deleteConversationRes() {}
+
+type DeleteConversationUnauthorized ErrorResponse
+
+func (*DeleteConversationUnauthorized) deleteConversationRes() {}
+
+// DeleteMessageNoContent is response for DeleteMessage operation.
+type DeleteMessageNoContent struct{}
+
+func (*DeleteMessageNoContent) deleteMessageRes() {}
+
+type DeleteMessageNotFound ErrorResponse
+
+func (*DeleteMessageNotFound) deleteMessageRes() {}
+
+type DeleteMessageUnauthorized ErrorResponse
+
+func (*DeleteMessageUnauthorized) deleteMessageRes() {}
 
 // Ref: #/components/schemas/ErrorResponse
 type ErrorResponse struct {
@@ -55,7 +213,18 @@ func (s *ErrorResponse) SetMessage(val string) {
 	s.Message = val
 }
 
-func (*ErrorResponse) whoamiRes() {}
+func (*ErrorResponse) createConversationRes()  {}
+func (*ErrorResponse) listConversationsRes()   {}
+func (*ErrorResponse) searchConversationsRes() {}
+func (*ErrorResponse) whoamiRes()              {}
+
+type GetConversationNotFound ErrorResponse
+
+func (*GetConversationNotFound) getConversationRes() {}
+
+type GetConversationUnauthorized ErrorResponse
+
+func (*GetConversationUnauthorized) getConversationRes() {}
 
 type HealthOK HealthResponse
 
@@ -79,6 +248,119 @@ func (s *HealthResponse) SetStatus(val string) {
 type HealthServiceUnavailable HealthResponse
 
 func (*HealthServiceUnavailable) healthRes() {}
+
+// Ref: #/components/schemas/ListConversationsResponse
+type ListConversationsResponse struct {
+	Conversations []Conversation `json:"conversations"`
+}
+
+// GetConversations returns the value of Conversations.
+func (s *ListConversationsResponse) GetConversations() []Conversation {
+	return s.Conversations
+}
+
+// SetConversations sets the value of Conversations.
+func (s *ListConversationsResponse) SetConversations(val []Conversation) {
+	s.Conversations = val
+}
+
+func (*ListConversationsResponse) listConversationsRes() {}
+
+// Ref: #/components/schemas/Message
+type Message struct {
+	ID        uuid.UUID `json:"id"`
+	Content   string    `json:"content"`
+	AiMessage bool      `json:"ai_message"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// GetID returns the value of ID.
+func (s *Message) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetContent returns the value of Content.
+func (s *Message) GetContent() string {
+	return s.Content
+}
+
+// GetAiMessage returns the value of AiMessage.
+func (s *Message) GetAiMessage() bool {
+	return s.AiMessage
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Message) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// SetID sets the value of ID.
+func (s *Message) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetContent sets the value of Content.
+func (s *Message) SetContent(val string) {
+	s.Content = val
+}
+
+// SetAiMessage sets the value of AiMessage.
+func (s *Message) SetAiMessage(val bool) {
+	s.AiMessage = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Message) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+func (*Message) sendMessageRes() {}
+
+// NewOptInt returns new OptInt with value set to v.
+func NewOptInt(v int) OptInt {
+	return OptInt{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptInt is optional int.
+type OptInt struct {
+	Value int
+	Set   bool
+}
+
+// IsSet returns true if OptInt was set.
+func (o OptInt) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptInt) Reset() {
+	var v int
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptInt) SetTo(v int) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptInt) Get() (v int, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptInt) Or(d int) int {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
 
 // NewOptInt64 returns new OptInt64 with value set to v.
 func NewOptInt64(v int64) OptInt64 {
@@ -171,6 +453,83 @@ func (o OptString) Or(d string) string {
 	}
 	return d
 }
+
+// Ref: #/components/schemas/SearchConversationsResponse
+type SearchConversationsResponse struct {
+	Results []SearchResult `json:"results"`
+}
+
+// GetResults returns the value of Results.
+func (s *SearchConversationsResponse) GetResults() []SearchResult {
+	return s.Results
+}
+
+// SetResults sets the value of Results.
+func (s *SearchConversationsResponse) SetResults(val []SearchResult) {
+	s.Results = val
+}
+
+func (*SearchConversationsResponse) searchConversationsRes() {}
+
+// Ref: #/components/schemas/SearchResult
+type SearchResult struct {
+	Conversation Conversation `json:"conversation"`
+	Message      Message      `json:"message"`
+	Score        float64      `json:"score"`
+}
+
+// GetConversation returns the value of Conversation.
+func (s *SearchResult) GetConversation() Conversation {
+	return s.Conversation
+}
+
+// GetMessage returns the value of Message.
+func (s *SearchResult) GetMessage() Message {
+	return s.Message
+}
+
+// GetScore returns the value of Score.
+func (s *SearchResult) GetScore() float64 {
+	return s.Score
+}
+
+// SetConversation sets the value of Conversation.
+func (s *SearchResult) SetConversation(val Conversation) {
+	s.Conversation = val
+}
+
+// SetMessage sets the value of Message.
+func (s *SearchResult) SetMessage(val Message) {
+	s.Message = val
+}
+
+// SetScore sets the value of Score.
+func (s *SearchResult) SetScore(val float64) {
+	s.Score = val
+}
+
+type SendMessageNotFound ErrorResponse
+
+func (*SendMessageNotFound) sendMessageRes() {}
+
+// Ref: #/components/schemas/SendMessageRequest
+type SendMessageRequest struct {
+	Content string `json:"content"`
+}
+
+// GetContent returns the value of Content.
+func (s *SendMessageRequest) GetContent() string {
+	return s.Content
+}
+
+// SetContent sets the value of Content.
+func (s *SendMessageRequest) SetContent(val string) {
+	s.Content = val
+}
+
+type SendMessageUnauthorized ErrorResponse
+
+func (*SendMessageUnauthorized) sendMessageRes() {}
 
 // Ref: #/components/schemas/WhoamiResponse
 type WhoamiResponse struct {

@@ -6,6 +6,13 @@ package gen
 type OperationName = string
 
 const (
-	HealthOperation OperationName = "Health"
-	WhoamiOperation OperationName = "Whoami"
+	CreateConversationOperation  OperationName = "CreateConversation"
+	DeleteConversationOperation  OperationName = "DeleteConversation"
+	DeleteMessageOperation       OperationName = "DeleteMessage"
+	GetConversationOperation     OperationName = "GetConversation"
+	HealthOperation              OperationName = "Health"
+	ListConversationsOperation   OperationName = "ListConversations"
+	SearchConversationsOperation OperationName = "SearchConversations"
+	SendMessageOperation         OperationName = "SendMessage"
+	WhoamiOperation              OperationName = "Whoami"
 )

@@ -1,0 +1,51 @@
+package repo
+
+import (
+	"context"
+
+	"github.com/carloruiz/compliance/internal/database"
+	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/google/uuid"
+)
+
+type CreateUserParams struct {
+	Email          string
+	Name           string
+	SSOProvider    ssoProvider
+	SSOSubject     string
+	OrganizationID uuid.UUID
+}
+
+func CreateUser(ctx context.Context, db *database.DB, params CreateUserParams) (sqlc.User, error) {
+	var user sqlc.User
+
+	err := db.WithTx(ctx, func(tx *database.DB) error {
+		var err error
+		user, err = tx.CreateUser(ctx, sqlc.CreateUserParams{
+			Email:       params.Email,
+			Name:        params.Name,
+			SsoProvider: string(params.SSOProvider),
+			SsoSubject:  params.SSOSubject,
+		})
+		if err != nil {
+			return err
+		}
+
+		err = tx.AddUserToOrganization(ctx, sqlc.AddUserToOrganizationParams{
+			UserID:         user.ID,
+			OrganizationID: params.OrganizationID,
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.AddUserRole(ctx, sqlc.AddUserRoleParams{
+			UserID:         user.ID,
+			OrganizationID: params.OrganizationID,
+			Role:           string(RoleAdmin),
+		})
+		return err
+	})
+
+	return user, err
+}

@@ -3,16 +3,19 @@ package api
 import (
 	"context"
 
+	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/gen"
 	"github.com/carloruiz/compliance/internal/health"
 )
 
 // Handler implements the generated gen.Handler interface.
-type Handler struct{}
+type Handler struct {
+	db *database.DB
+}
 
 // NewHandler creates a new API handler.
-func NewHandler() *Handler {
-	return &Handler{}
+func NewHandler(db *database.DB) *Handler {
+	return &Handler{db: db}
 }
 
 // Health implements gen.Handler.
@@ -39,7 +42,7 @@ func (h *Handler) Whoami(ctx context.Context) (gen.WhoamiRes, error) {
 	}
 
 	return &gen.WhoamiResponse{
-		UserID:    user.UserID,
+		UserID:    user.UserID.String(),
 		Email:     user.Email,
 		Name:      gen.NewOptString(user.Name),
 		Roles:     user.Roles,

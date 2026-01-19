@@ -7,22 +7,28 @@ import (
 
 	"github.com/carloruiz/compliance/internal/api"
 	"github.com/carloruiz/compliance/internal/config"
+	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/gen"
 	"github.com/carloruiz/compliance/internal/logging"
 	"github.com/cockroachdb/errors"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Server wraps the HTTP server.
 type Server struct {
 	httpServer *http.Server
+	pool       *pgxpool.Pool
+	db         *database.DB
 }
 
 // New creates a new server instance.
-func New(cfg config.Config) (*Server, error) {
-	handler := api.NewHandler()
+func New(cfg config.Config, pool *pgxpool.Pool) (*Server, error) {
+	db := database.NewDB(pool)
+
+	handler := api.NewHandler(db)
 	securityHandler := api.NewSecurityHandler([]byte(cfg.JWTSecret))
 
-	ogenServer, err := gen.NewServer(handler, securityHandler)
+	ogenServer, err := gen.NewServer(handler, securityHandler, gen.WithErrorHandler(api.ErrorHandler))
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to create ogen server")
 	}
@@ -34,6 +40,8 @@ func New(cfg config.Config) (*Server, error) {
 
 	return &Server{
 		httpServer: httpServer,
+		pool:       pool,
+		db:         db,
 	}, nil
 }
 

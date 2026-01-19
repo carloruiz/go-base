@@ -1,7 +1,8 @@
-.PHONY: generate run build lint fmt setup-hooks setup bin/admin-cli
+.PHONY: generate run build lint fmt setup-hooks setup migration
 
 generate:
 	go run github.com/ogen-go/ogen/cmd/ogen@latest --target internal/gen --package gen api/openapi.yaml
+	go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0 generate
 
 run:
 	go run ./cmd/server
@@ -12,6 +13,7 @@ build:
 
 lint:
 	go run github.com/golangci/golangci-lint/cmd/golangci-lint@latest run ./...
+	go run ./tools/txlint/cmd/txlint ./...
 
 fmt:
 	@files=$$(gofmt -l .); \
@@ -22,15 +24,32 @@ fmt:
 		exit 1; \
 	fi
 
-setup-hooks:
-	git config core.hooksPath .githooks
-
-setup: setup-hooks
+setup: setup-hooks install cockroachdb setup-db
 	@if ! grep -q 'go env GOPATH' ~/.bash_profile 2>/dev/null; then \
 		echo 'export PATH=$$PATH:$$(go env GOPATH)/bin' >> ~/.bash_profile; \
 		echo "Added GOPATH/bin to ~/.bash_profile - run 'source ~/.bash_profile' to apply"; \
 	fi
 	go install ./cmd/admin-cli
+	git config core.hooksPath .githooks
 
-bin/admin-cli:
-	go install ./cmd/admin-cli
+setup-db:
+	cockroach sql --insecure --host=localhost:26258 -e "CREATE USER IF NOT EXISTS webserver;"
+	cockroach sql --insecure --host=localhost:26258 -e "ALTER USER webserver CREATEDB VIEWACTIVITY;"
+	cockroach sql --insecure --host=localhost:26258 --user=webserver -e "CREATE DATABASE IF NOT EXISTS compliance_db;"
+	cockroach sql --insecure --host=localhost:26258 -e "GRANT ALL ON DATABASE compliance_db TO webserver;"
+
+install:
+	brew install cockroachdb/tap/cockroach@25.4
+
+cockroachdb:
+	cockroach start-single-node --insecure --advertise-addr='localhost' --sql-addr='localhost:26258' --background
+
+localsql:
+	cockroach sql --insecure --host=localhost:26258
+
+migration:
+	@if [ -z "$(name)" ]; then echo "Usage: make migration name=<migration_name>"; exit 1; fi
+	@ts=$$(date +%Y%m%d_%H%M%S); \
+	touch "db/migrations/$${ts}_$(name).up.sql" "db/migrations/$${ts}_$(name).down.sql"; \
+	echo "Created db/migrations/$${ts}_$(name).up.sql"; \
+	echo "Created db/migrations/$${ts}_$(name).down.sql"

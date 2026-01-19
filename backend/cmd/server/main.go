@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/carloruiz/compliance/internal/config"
+	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/health"
 	"github.com/carloruiz/compliance/internal/logging"
 	"github.com/carloruiz/compliance/internal/server"
@@ -28,7 +29,20 @@ func main() {
 
 	logging.Infof(ctx, "loaded config: %s", cfg)
 
-	srv, err := server.New(cfg)
+	// Connect to database
+	logging.Infof(ctx, "connecting to database: %s", cfg.Database)
+	pool, err := database.Connect(ctx, cfg.Database)
+	if err != nil {
+		logging.Fatalf(ctx, "failed to connect to database: %v", err)
+	}
+	defer pool.Close()
+
+	// Run migrations
+	if err := database.Migrate(ctx, pool); err != nil {
+		logging.Fatalf(ctx, "failed to run migrations: %v", err)
+	}
+
+	srv, err := server.New(cfg, pool)
 	if err != nil {
 		logging.Fatalf(ctx, "failed to create server: %v", err)
 	}

@@ -33,7 +33,14 @@ func findAuthorization(h http.Header, prefix string) (string, bool) {
 }
 
 var operationRolesBearerAuth = map[string][]string{
-	WhoamiOperation: []string{},
+	CreateConversationOperation:  []string{},
+	DeleteConversationOperation:  []string{},
+	DeleteMessageOperation:       []string{},
+	GetConversationOperation:     []string{},
+	ListConversationsOperation:   []string{},
+	SearchConversationsOperation: []string{},
+	SendMessageOperation:         []string{},
+	WhoamiOperation:              []string{},
 }
 
 func (s *Server) securityBearerAuth(ctx context.Context, operationName OperationName, req *http.Request) (context.Context, bool, error) {

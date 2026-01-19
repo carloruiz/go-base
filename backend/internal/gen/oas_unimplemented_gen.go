@@ -13,12 +13,75 @@ type UnimplementedHandler struct{}
 
 var _ Handler = UnimplementedHandler{}
 
+// CreateConversation implements createConversation operation.
+//
+// Create a new conversation.
+//
+// POST /conversations
+func (UnimplementedHandler) CreateConversation(ctx context.Context, req *CreateConversationRequest) (r CreateConversationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// DeleteConversation implements deleteConversation operation.
+//
+// Delete a conversation.
+//
+// DELETE /conversations/{conversationId}
+func (UnimplementedHandler) DeleteConversation(ctx context.Context, params DeleteConversationParams) (r DeleteConversationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// DeleteMessage implements deleteMessage operation.
+//
+// Delete a message from a conversation.
+//
+// DELETE /conversations/{conversationId}/messages/{messageId}
+func (UnimplementedHandler) DeleteMessage(ctx context.Context, params DeleteMessageParams) (r DeleteMessageRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetConversation implements getConversation operation.
+//
+// Get a conversation with all messages.
+//
+// GET /conversations/{conversationId}
+func (UnimplementedHandler) GetConversation(ctx context.Context, params GetConversationParams) (r GetConversationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // Health implements health operation.
 //
 // Returns 200 OK if the service is healthy.
 //
 // GET /health
 func (UnimplementedHandler) Health(ctx context.Context) (r HealthRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListConversations implements listConversations operation.
+//
+// List all conversations for the current user.
+//
+// GET /conversations
+func (UnimplementedHandler) ListConversations(ctx context.Context) (r ListConversationsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SearchConversations implements searchConversations operation.
+//
+// Search conversations by content.
+//
+// GET /conversations/search
+func (UnimplementedHandler) SearchConversations(ctx context.Context, params SearchConversationsParams) (r SearchConversationsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SendMessage implements sendMessage operation.
+//
+// Send a message in a conversation.
+//
+// POST /conversations/{conversationId}
+func (UnimplementedHandler) SendMessage(ctx context.Context, req *SendMessageRequest, params SendMessageParams) (r SendMessageRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

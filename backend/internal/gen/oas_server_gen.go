@@ -8,12 +8,54 @@ import (
 
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	// CreateConversation implements createConversation operation.
+	//
+	// Create a new conversation.
+	//
+	// POST /conversations
+	CreateConversation(ctx context.Context, req *CreateConversationRequest) (CreateConversationRes, error)
+	// DeleteConversation implements deleteConversation operation.
+	//
+	// Delete a conversation.
+	//
+	// DELETE /conversations/{conversationId}
+	DeleteConversation(ctx context.Context, params DeleteConversationParams) (DeleteConversationRes, error)
+	// DeleteMessage implements deleteMessage operation.
+	//
+	// Delete a message from a conversation.
+	//
+	// DELETE /conversations/{conversationId}/messages/{messageId}
+	DeleteMessage(ctx context.Context, params DeleteMessageParams) (DeleteMessageRes, error)
+	// GetConversation implements getConversation operation.
+	//
+	// Get a conversation with all messages.
+	//
+	// GET /conversations/{conversationId}
+	GetConversation(ctx context.Context, params GetConversationParams) (GetConversationRes, error)
 	// Health implements health operation.
 	//
 	// Returns 200 OK if the service is healthy.
 	//
 	// GET /health
 	Health(ctx context.Context) (HealthRes, error)
+	// ListConversations implements listConversations operation.
+	//
+	// List all conversations for the current user.
+	//
+	// GET /conversations
+	ListConversations(ctx context.Context) (ListConversationsRes, error)
+	// SearchConversations implements searchConversations operation.
+	//
+	// Search conversations by content.
+	//
+	// GET /conversations/search
+	SearchConversations(ctx context.Context, params SearchConversationsParams) (SearchConversationsRes, error)
+	// SendMessage implements sendMessage operation.
+	//
+	// Send a message in a conversation.
+	//
+	// POST /conversations/{conversationId}
+	SendMessage(ctx context.Context, req *SendMessageRequest, params SendMessageParams) (SendMessageRes, error)
 	// Whoami implements whoami operation.
 	//
 	// Decodes the JWT bearer token and returns user information.
