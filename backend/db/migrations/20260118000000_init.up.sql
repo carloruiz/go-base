@@ -1,5 +1,5 @@
 -- Organizations table
-CREATE TABLE organizations (
+CREATE TABLE IF NOT EXISTS organizations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -7,7 +7,7 @@ CREATE TABLE organizations (
 );
 
 -- Users table
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
@@ -19,7 +19,7 @@ CREATE TABLE users (
 );
 
 -- User organizations (many-to-many)
-CREATE TABLE user_organizations (
+CREATE TABLE IF NOT EXISTS user_organizations (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -27,7 +27,7 @@ CREATE TABLE user_organizations (
 );
 
 -- User roles (per organization)
-CREATE TABLE user_roles (
+CREATE TABLE IF NOT EXISTS user_roles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -36,6 +36,6 @@ CREATE TABLE user_roles (
     UNIQUE (user_id, organization_id, role)
 );
 
-CREATE INDEX idx_users_email ON users(email);
-CREATE INDEX idx_user_organizations_org_id ON user_organizations(organization_id);
-CREATE INDEX idx_user_roles_user_org ON user_roles(user_id, organization_id);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_user_organizations_org_id ON user_organizations(organization_id);
+CREATE INDEX IF NOT EXISTS idx_user_roles_user_org ON user_roles(user_id, organization_id);

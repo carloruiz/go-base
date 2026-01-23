@@ -2,31 +2,70 @@
 
 ## Database
 
-### Creating Migrations
+### Adding a New Table
+
+Follow these three steps:
+
+#### Step 1: Create Migration
 
 ```bash
-make migration name=<migration_name>
+make migration name=conversations
 ```
 
-Creates timestamped files: `db/migrations/YYYYMMDD_HHMMSS_<name>.up.sql` and `.down.sql`
+Creates `db/migrations/YYYYMMDDHHmmss_conversations.up.sql` and `.down.sql`.
 
-Write SQL in the `.up.sql` file, write the reverse in `.down.sql`. Migrations run automatically on server startup via `database.Migrate()`.
+**Migrations must be idempotent.** Use `IF NOT EXISTS` / `IF EXISTS`:
 
-**Migrations must be idempotent.** Use `IF NOT EXISTS` / `IF EXISTS` where possible:
 ```sql
--- up.sql
-CREATE TABLE IF NOT EXISTS conversations (...);
-CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id);
+-- db/migrations/20260118212437_conversations.up.sql
+CREATE TABLE IF NOT EXISTS conversations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    title TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
--- down.sql
+CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id);
+CREATE INDEX IF NOT EXISTS idx_conversations_organization_id ON conversations(organization_id);
+
+-- db/migrations/20260118212437_conversations.down.sql
 DROP TABLE IF EXISTS conversations;
 ```
 
-### Adding Queries (sqlc)
+Migrations run automatically on server startup via `database.Migrate()`.
 
-1. Add SQL queries to `db/queries/<table>.sql`
-2. Run `make generate`
-3. Generated Go code appears in `internal/database/sqlc/`
+#### Step 2: Create sqlc Queries
+
+Add queries to `db/queries/<table>.sql`, then run `make generate`:
+
+```sql
+-- db/queries/conversations.sql
+
+-- name: CreateConversation :one
+INSERT INTO conversations (user_id, organization_id, title)
+VALUES ($1, $2, $3)
+RETURNING id, user_id, organization_id, title, created_at, updated_at;
+
+-- name: GetConversation :one
+SELECT id, user_id, organization_id, title, created_at, updated_at
+FROM conversations
+WHERE id = $1 AND user_id = $2 AND organization_id = $3;
+
+-- name: ListConversationsForUser :many
+SELECT id, user_id, organization_id, title, created_at, updated_at
+FROM conversations
+WHERE user_id = $1 AND organization_id = $2
+ORDER BY updated_at DESC;
+
+-- name: DeleteConversation :exec
+DELETE FROM conversations WHERE id = $1;
+```
+
+```bash
+make generate  # generates Go code in internal/database/sqlc/
+```
 
 **Critical rules:**
 - NEVER use `SELECT *` - always list columns explicitly
@@ -39,16 +78,84 @@ DROP TABLE IF EXISTS conversations;
   WHERE uo.organization_id = $1;
   ```
 
-sqlc config is in `sqlc.yaml`. UUIDs are configured to use `github.com/google/uuid.UUID`.
+sqlc config is in `db/sqlc.yaml`. UUIDs use `github.com/google/uuid.UUID`.
 
-### Repo Pattern (internal/database/repo/)
+#### Step 3: Create Repo (if needed)
 
-The repo layer sits above sqlc and provides:
-- Validated types for closed enums (unexported type + constructor)
-- Business logic that spans multiple queries
-- Transaction handling
+Create a repo in `internal/database/repo/` when you need:
+- Multi-query transactions
+- Business logic (ownership checks, derived fields)
+- Custom error types
+- Validated enum types
 
-**Pattern for closed enums:**
+**Example** (see `internal/database/repo/conversations.go`):
+
+```go
+package repo
+
+var ErrConversationNotFound = errors.New("conversation not found")
+
+type CreateConversationParams struct {
+    UserID         uuid.UUID
+    OrganizationID uuid.UUID
+    Content        string
+}
+
+type CreateConversationResult struct {
+    Conversation sqlc.Conversation
+    Message      sqlc.ConversationMessage
+}
+
+// CreateConversation creates conversation + first message in a transaction.
+// Title is auto-generated from first 10 words of content.
+func CreateConversation(ctx context.Context, db *database.DB, params CreateConversationParams) (CreateConversationResult, error) {
+    var result CreateConversationResult
+
+    err := db.WithTx(ctx, func(tx *database.DB) error {
+        var err error
+        result.Conversation, err = tx.CreateConversation(ctx, sqlc.CreateConversationParams{
+            UserID:         params.UserID,
+            OrganizationID: params.OrganizationID,
+            Title:          generateTitle(params.Content),
+        })
+        if err != nil {
+            return err
+        }
+
+        result.Message, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
+            ConversationID: result.Conversation.ID,
+            Content:        params.Content,
+            AiMessage:      false,
+        })
+        return err
+    })
+
+    return result, err
+}
+```
+
+### Transaction Handling
+
+Use `db.WithTx` to wrap multiple queries in a transaction:
+
+```go
+func CreateUser(ctx context.Context, db *database.DB, params CreateUserParams) (sqlc.User, error) {
+    var user sqlc.User
+    err := db.WithTx(ctx, func(tx *database.DB) error {
+        // use tx, not db, inside this function
+        user, err = tx.CreateUser(ctx, ...)
+        return err
+    })
+    return user, err
+}
+```
+
+`WithTx` is idempotent - if already in a transaction, it reuses it.
+
+### Closed Enum Pattern
+
+For fields with a fixed set of values, use unexported types with exported constants:
+
 ```go
 // unexported type
 type ssoProvider string
@@ -70,20 +177,13 @@ func SSOProvider(s string) (ssoProvider, error) {
 }
 ```
 
-**Transaction handling:**
-```go
-func CreateUser(ctx context.Context, db *database.DB, params CreateUserParams) (sqlc.User, error) {
-    var user sqlc.User
-    err := db.WithTx(ctx, func(tx *database.DB) error {
-        // use tx, not db, inside this function
-        user, err = tx.CreateUser(ctx, ...)
-        return err
-    })
-    return user, err
-}
-```
+See `internal/database/repo/sso_provider.go` and `internal/database/repo/role.go`.
 
-`WithTx` is idempotent - if already in a transaction, it's a no-op.
+### Repo Tests
+
+Create tests in `internal/database/repo/<table>_test.go`. Use the hybrid approach: separate functions for success cases, table-driven for error cases.
+
+See `internal/database/repo/users_test.go` for an example.
 
 ### Code Generation
 
@@ -240,3 +340,119 @@ var latencyHistogram, _ = meter.Float64Histogram(
 requestCounter.Add(ctx, 1, metric.WithAttributes(...))
 latencyHistogram.Record(ctx, 42.5, metric.WithAttributes(...))
 ```
+
+## Testing
+
+### Running Tests
+
+```bash
+make test  # Cleans test DB and runs all tests
+```
+
+### Test Database Setup
+
+Use `testutil.TestDB` to get a database connection for tests:
+
+```go
+func TestSomething(t *testing.T) {
+    ctx := testutil.TestContext()
+    db := testutil.TestDB(t, testutil.AutoRollback)
+
+    // test code...
+}
+```
+
+**Transaction modes:**
+- `testutil.AutoRollback` - Wraps test in a transaction that rolls back on cleanup (isolated, recommended)
+- `testutil.NoTx` - Uses shared connection directly (changes persist, use sparingly)
+
+### Test Structure: Hybrid Approach
+
+Use a **hybrid approach**: separate function for success cases, table-driven for error cases.
+
+**When to use table-driven:**
+- Multiple cases with identical structure (same setup, same assertion pattern)
+- Testing the same function with varied inputs
+- Error cases that all follow the same pattern
+
+**When to use separate functions:**
+- Success cases with detailed assertions
+- Cases requiring different setup or verification logic
+- Complex scenarios that don't fit a table format
+
+**Example** (see `internal/database/repo/users_test.go`):
+
+```go
+// Success case - separate function with detailed assertions
+func TestCreateUser(t *testing.T) {
+    ctx := testutil.TestContext()
+    db := testutil.TestDB(t, testutil.AutoRollback)
+
+    user, err := repo.CreateUser(ctx, db, repo.CreateUserParams{
+        Email:          "charlie@acme.test",
+        Name:           "Charlie",
+        SSOProvider:    repo.SSOProviderGoogle,  // Use constants, not constructors
+        SSOSubject:     "charlie-google-id",
+        OrganizationID: testutil.TestOrgAcme.ID,
+    })
+
+    require.NoError(t, err)
+    assert.NotEqual(t, uuid.Nil, user.ID)
+    assert.Equal(t, "charlie@acme.test", user.Email)
+
+    // Verify side effects (org membership, roles, etc.)
+    isMember, err := db.IsUserInOrganization(ctx, ...)
+    require.NoError(t, err)
+    assert.True(t, isMember)
+}
+
+// Error cases - table-driven with expected error validation
+func TestCreateUser_Errors(t *testing.T) {
+    tests := []struct {
+        name    string
+        params  repo.CreateUserParams
+        wantErr string  // Validate error contains expected message
+    }{
+        {
+            name: "duplicate email",
+            params: repo.CreateUserParams{
+                Email:          "andrew@acme.test",  // Already exists
+                Name:           "Andrew Duplicate",
+                SSOProvider:    repo.SSOProviderGoogle,
+                SSOSubject:     "andrew-dup-id",
+                OrganizationID: testutil.TestOrgAcme.ID,
+            },
+            wantErr: "users_email_key",
+        },
+        {
+            name: "duplicate SSO subject",
+            params: repo.CreateUserParams{
+                Email:          "different@acme.test",
+                Name:           "Different User",
+                SSOProvider:    repo.SSOProviderGoogle,
+                SSOSubject:     "andrew-google-id",  // Already exists
+                OrganizationID: testutil.TestOrgAcme.ID,
+            },
+            wantErr: "users_sso_provider_sso_subject_key",
+        },
+        // ... more error cases
+    }
+
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            ctx := testutil.TestContext()
+            db := testutil.TestDB(t, testutil.AutoRollback)  // Each subtest gets own transaction
+
+            _, err := repo.CreateUser(ctx, db, tt.params)
+            require.Error(t, err)
+            assert.Contains(t, err.Error(), tt.wantErr)
+        })
+    }
+}
+```
+
+**Key points:**
+- Each `t.Run` subtest gets its own `TestDB` call for isolation
+- Use exported constants (`repo.SSOProviderGoogle`) instead of constructors in tests
+- Validate error messages contain expected constraint names or error types
+- Test fixtures (e.g., `testutil.TestUserAndrew`) are seeded once and available in all tests

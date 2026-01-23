@@ -41,3 +41,35 @@ func (d *DB) WithTx(ctx context.Context, fn func(tx *DB) error) error {
 	}
 	return tx.Commit(ctx)
 }
+
+// TxDB represents a database transaction that can be rolled back.
+type TxDB struct {
+	*DB
+	rollback func(ctx context.Context) error
+}
+
+// Rollback aborts the transaction, undoing all changes.
+func (t *TxDB) Rollback(ctx context.Context) error {
+	return t.rollback(ctx)
+}
+
+// BeginTx starts a new transaction and returns a TxDB.
+// Use TxDB.Rollback() to abort the transaction.
+// This is primarily useful for testing where you want to rollback after each test.
+func (d *DB) BeginTx(ctx context.Context) (*TxDB, error) {
+	if d.inTx {
+		return &TxDB{DB: d, rollback: func(ctx context.Context) error { return nil }}, nil
+	}
+
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	txDB := &DB{
+		pool:    d.pool,
+		Queries: sqlc.New(tx),
+		inTx:    true,
+	}
+	return &TxDB{DB: txDB, rollback: tx.Rollback}, nil
+}

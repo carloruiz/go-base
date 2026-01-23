@@ -1,4 +1,4 @@
-.PHONY: generate run build lint fmt setup-hooks setup migration
+.PHONY: generate run build lint fmt setup-hooks setup migration test clean-test-db
 
 generate:
 	go run github.com/ogen-go/ogen/cmd/ogen@latest --target internal/gen --package gen api/openapi.yaml
@@ -56,7 +56,14 @@ localsql:
 
 migration:
 	@if [ -z "$(name)" ]; then echo "Usage: make migration name=<migration_name>"; exit 1; fi
-	@ts=$$(date +%Y%m%d_%H%M%S); \
+	@ts=$$(date +%Y%m%d%H%M%S); \
 	touch "db/migrations/$${ts}_$(name).up.sql" "db/migrations/$${ts}_$(name).down.sql"; \
 	echo "Created db/migrations/$${ts}_$(name).up.sql"; \
 	echo "Created db/migrations/$${ts}_$(name).down.sql"
+
+clean-test-db:
+	cockroach sql --insecure --host=localhost:26258 -e "DROP DATABASE IF EXISTS test_compliance_db;"
+	cockroach sql --insecure --host=localhost:26258 --user=test_webserver -e "CREATE DATABASE test_compliance_db;"
+
+test: clean-test-db
+	go test ./...

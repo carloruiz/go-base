@@ -1,0 +1,148 @@
+package testutil
+
+import (
+	"context"
+	"sync"
+	"testing"
+
+	"github.com/carloruiz/compliance/internal/database"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	testDSN = "postgres://test_webserver@localhost:26258/test_compliance_db?sslmode=disable"
+)
+
+var (
+	sharedDB   *database.DB
+	sharedPool *pgxpool.Pool
+	setupOnce  sync.Once
+	setupErr   error
+)
+
+// TxMode controls whether the test uses a transaction.
+type TxMode int
+
+const (
+	// AutoRollback wraps the test in a transaction that is rolled back on cleanup.
+	AutoRollback TxMode = iota
+	// NoTx uses the shared connection directly without a transaction.
+	NoTx
+)
+
+// initSharedDB initializes the shared database connection and seeds fixtures once.
+func initSharedDB() {
+	ctx := context.Background()
+
+	// Connect to database
+	pool, err := pgxpool.New(ctx, testDSN)
+	if err != nil {
+		setupErr = err
+		return
+	}
+	sharedPool = pool
+
+	// Run migrations (idempotent)
+	if err := database.Migrate(ctx, pool); err != nil {
+		setupErr = err
+		return
+	}
+
+	sharedDB = database.NewDB(pool)
+
+	// Seed fixtures once
+	seedFixtures(ctx, pool)
+}
+
+// seedFixtures inserts the test fixture data.
+// This function is idempotent - uses ON CONFLICT DO NOTHING so multiple
+// parallel test packages can safely call it without race conditions.
+// Tests use transaction rollback for isolation, so seed data persists.
+func seedFixtures(ctx context.Context, pool *pgxpool.Pool) {
+	// Seed organizations (idempotent)
+	pool.Exec(ctx, `
+		INSERT INTO organizations (id, name) VALUES
+			($1, 'Acme Corp'),
+			($2, 'Foobar Inc')
+		ON CONFLICT (id) DO NOTHING
+	`, TestOrgAcmeID, TestOrgFoobarID)
+
+	TestOrgAcme = Organization{ID: TestOrgAcmeID, Name: "Acme Corp"}
+	TestOrgFoobar = Organization{ID: TestOrgFoobarID, Name: "Foobar Inc"}
+
+	// Seed users (idempotent)
+	pool.Exec(ctx, `
+		INSERT INTO users (id, email, name, sso_provider, sso_subject) VALUES
+			($1, 'andrew@acme.test', 'Andrew', 'google', 'andrew-google-id'),
+			($2, 'becky@foobar.test', 'Becky', 'okta', 'becky-okta-id')
+		ON CONFLICT (id) DO NOTHING
+	`, TestUserAndrewID, TestUserBeckyID)
+
+	TestUserAndrew = User{
+		ID:             TestUserAndrewID,
+		Email:          "andrew@acme.test",
+		Name:           "Andrew",
+		OrganizationID: TestOrgAcmeID,
+	}
+	TestUserBecky = User{
+		ID:             TestUserBeckyID,
+		Email:          "becky@foobar.test",
+		Name:           "Becky",
+		OrganizationID: TestOrgFoobarID,
+	}
+
+	// Seed user_organizations (idempotent)
+	pool.Exec(ctx, `
+		INSERT INTO user_organizations (user_id, organization_id) VALUES
+			($1, $2),
+			($3, $4)
+		ON CONFLICT (user_id, organization_id) DO NOTHING
+	`, TestUserAndrewID, TestOrgAcmeID, TestUserBeckyID, TestOrgFoobarID)
+
+	// Seed user_roles (idempotent)
+	pool.Exec(ctx, `
+		INSERT INTO user_roles (user_id, organization_id, role) VALUES
+			($1, $2, 'admin'),
+			($3, $4, 'member')
+		ON CONFLICT (user_id, organization_id, role) DO NOTHING
+	`, TestUserAndrewID, TestOrgAcmeID, TestUserBeckyID, TestOrgFoobarID)
+}
+
+// TestDB returns a database connection for testing.
+// The mode parameter controls transaction behavior:
+//   - AutoRollback: wraps in a transaction that rolls back on test cleanup (isolated)
+//   - NoTx: uses the shared connection directly (changes persist)
+//
+// The shared connection and fixtures are initialized once (singleton pattern).
+func TestDB(t *testing.T, mode TxMode) *database.DB {
+	t.Helper()
+
+	setupOnce.Do(initSharedDB)
+
+	if setupErr != nil {
+		t.Fatalf("failed to setup test database: %v", setupErr)
+	}
+
+	if mode == NoTx {
+		return sharedDB
+	}
+
+	ctx := context.Background()
+
+	// Start a transaction for this test
+	txDB, err := sharedDB.BeginTx(ctx)
+	if err != nil {
+		t.Fatalf("failed to begin transaction: %v", err)
+	}
+
+	t.Cleanup(func() {
+		txDB.Rollback(ctx)
+	})
+
+	return txDB.DB
+}
+
+// TestContext returns a context suitable for testing.
+func TestContext() context.Context {
+	return context.Background()
+}

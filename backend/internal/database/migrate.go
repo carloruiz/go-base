@@ -7,27 +7,29 @@ import (
 	"github.com/carloruiz/compliance/internal/logging"
 	"github.com/cockroachdb/errors"
 	"github.com/golang-migrate/migrate/v4"
-	"github.com/golang-migrate/migrate/v4/database/pgx/v5"
+	"github.com/golang-migrate/migrate/v4/database/cockroachdb"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
 // Migrate runs all pending database migrations.
+// Uses the cockroachdb driver which is compatible with CockroachDB
+// (pgx driver uses pg_advisory_lock which CockroachDB doesn't support).
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	source, err := iofs.New(db.Migrations, "migrations")
 	if err != nil {
 		return errors.Wrap(err, "failed to create migration source")
 	}
 
-	db := stdlib.OpenDBFromPool(pool)
+	sqlDB := stdlib.OpenDBFromPool(pool)
 
-	driver, err := pgx.WithInstance(db, &pgx.Config{})
+	driver, err := cockroachdb.WithInstance(sqlDB, &cockroachdb.Config{})
 	if err != nil {
 		return errors.Wrap(err, "failed to create migration driver")
 	}
 
-	m, err := migrate.NewWithInstance("iofs", source, "pgx5", driver)
+	m, err := migrate.NewWithInstance("iofs", source, "cockroachdb", driver)
 	if err != nil {
 		return errors.Wrap(err, "failed to create migrator")
 	}
