@@ -1,12 +1,12 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    queries: "db/queries"
-    schema: "db/migrations"
+    queries: "queries"
+    schema: "migrations"
     gen:
       go:
         package: "sqlc"
-        out: "internal/database/sqlc"
+        out: "../internal/database/sqlc"
         sql_package: "pgx/v5"
         emit_json_tags: true
         emit_empty_slices: true

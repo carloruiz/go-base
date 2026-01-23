@@ -73,7 +73,7 @@ func decodeCreateConversationResponse(resp *http.Response) (res CreateConversati
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response ErrorResponse
+			var response ErrUnauthorized
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -117,7 +117,7 @@ func decodeDeleteConversationResponse(resp *http.Response) (res DeleteConversati
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response DeleteConversationUnauthorized
+			var response ErrUnauthorized
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -152,7 +152,7 @@ func decodeDeleteConversationResponse(resp *http.Response) (res DeleteConversati
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response DeleteConversationNotFound
+			var response ErrNotFound
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -196,7 +196,7 @@ func decodeDeleteMessageResponse(resp *http.Response) (res DeleteMessageRes, _ e
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response DeleteMessageUnauthorized
+			var response ErrUnauthorized
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -231,7 +231,7 @@ func decodeDeleteMessageResponse(resp *http.Response) (res DeleteMessageRes, _ e
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response DeleteMessageNotFound
+			var response ErrNotFound
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -316,7 +316,7 @@ func decodeGetConversationResponse(resp *http.Response) (res GetConversationRes,
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response GetConversationUnauthorized
+			var response ErrUnauthorized
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -351,7 +351,7 @@ func decodeGetConversationResponse(resp *http.Response) (res GetConversationRes,
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response GetConversationNotFound
+			var response ErrNotFound
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -512,7 +512,7 @@ func decodeListConversationsResponse(resp *http.Response) (res ListConversations
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response ErrorResponse
+			var response ErrUnauthorized
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -597,7 +597,7 @@ func decodeSearchConversationsResponse(resp *http.Response) (res SearchConversat
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response ErrorResponse
+			var response ErrUnauthorized
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -673,7 +673,7 @@ func decodeSendMessageResponse(resp *http.Response) (res SendMessageRes, _ error
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response SendMessageUnauthorized
+			var response ErrUnauthorized
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -708,7 +708,7 @@ func decodeSendMessageResponse(resp *http.Response) (res SendMessageRes, _ error
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response SendMessageNotFound
+			var response ErrNotFound
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err
@@ -793,7 +793,7 @@ func decodeWhoamiResponse(resp *http.Response) (res WhoamiRes, _ error) {
 			}
 			d := jx.DecodeBytes(buf)
 
-			var response ErrorResponse
+			var response ErrUnauthorized
 			if err := func() error {
 				if err := response.Decode(d); err != nil {
 					return err

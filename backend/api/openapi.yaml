@@ -51,7 +51,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrUnauthorized"
 
   /conversations:
     post:
@@ -79,7 +79,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrUnauthorized"
     get:
       operationId: listConversations
       summary: List all conversations for the current user
@@ -99,7 +99,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrUnauthorized"
 
   /conversations/search:
     get:
@@ -135,7 +135,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrUnauthorized"
 
   /conversations/{conversationId}:
     get:
@@ -164,13 +164,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrUnauthorized"
         "404":
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrNotFound"
     post:
       operationId: sendMessage
       summary: Send a message in a conversation
@@ -203,13 +203,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrUnauthorized"
         "404":
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrNotFound"
     delete:
       operationId: deleteConversation
       summary: Delete a conversation
@@ -232,13 +232,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrUnauthorized"
         "404":
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrNotFound"
 
   /conversations/{conversationId}/messages/{messageId}:
     delete:
@@ -269,13 +269,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrUnauthorized"
         "404":
           description: Message not found
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/ErrNotFound"
 
 components:
   securitySchemes:
@@ -328,20 +328,25 @@ components:
           format: int64
           description: Token expiration timestamp (Unix epoch)
 
-    ErrorResponse:
+    ErrUnauthorized:
       type: object
       required:
-        - error
         - message
       properties:
-        error:
-          type: string
-          description: Error code
-          example: "unauthorized"
         message:
           type: string
           description: Human-readable error message
           example: "Invalid or expired token"
+
+    ErrNotFound:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Resource not found"
 
     Conversation:
       type: object

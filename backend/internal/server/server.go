@@ -26,9 +26,9 @@ func New(cfg config.Config, pool *pgxpool.Pool) (*Server, error) {
 	db := database.NewDB(pool)
 
 	handler := api.NewHandler(db)
-	securityHandler := api.NewSecurityHandler([]byte(cfg.JWTSecret))
+	securityHandler := NewSecurityHandler([]byte(cfg.JWTSecret))
 
-	ogenServer, err := gen.NewServer(handler, securityHandler, gen.WithErrorHandler(api.ErrorHandler))
+	ogenServer, err := gen.NewServer(handler, securityHandler, gen.WithErrorHandler(ErrorHandler))
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to create ogen server")
 	}

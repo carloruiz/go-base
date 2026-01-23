@@ -26,7 +26,7 @@ func encodeCreateConversationResponse(response CreateConversationRes, w http.Res
 
 		return nil
 
-	case *ErrorResponse:
+	case *ErrUnauthorized:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(401)
 		span.SetStatus(codes.Error, http.StatusText(401))
@@ -52,7 +52,7 @@ func encodeDeleteConversationResponse(response DeleteConversationRes, w http.Res
 
 		return nil
 
-	case *DeleteConversationUnauthorized:
+	case *ErrUnauthorized:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(401)
 		span.SetStatus(codes.Error, http.StatusText(401))
@@ -65,7 +65,7 @@ func encodeDeleteConversationResponse(response DeleteConversationRes, w http.Res
 
 		return nil
 
-	case *DeleteConversationNotFound:
+	case *ErrNotFound:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(404)
 		span.SetStatus(codes.Error, http.StatusText(404))
@@ -91,7 +91,7 @@ func encodeDeleteMessageResponse(response DeleteMessageRes, w http.ResponseWrite
 
 		return nil
 
-	case *DeleteMessageUnauthorized:
+	case *ErrUnauthorized:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(401)
 		span.SetStatus(codes.Error, http.StatusText(401))
@@ -104,7 +104,7 @@ func encodeDeleteMessageResponse(response DeleteMessageRes, w http.ResponseWrite
 
 		return nil
 
-	case *DeleteMessageNotFound:
+	case *ErrNotFound:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(404)
 		span.SetStatus(codes.Error, http.StatusText(404))
@@ -137,7 +137,7 @@ func encodeGetConversationResponse(response GetConversationRes, w http.ResponseW
 
 		return nil
 
-	case *GetConversationUnauthorized:
+	case *ErrUnauthorized:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(401)
 		span.SetStatus(codes.Error, http.StatusText(401))
@@ -150,7 +150,7 @@ func encodeGetConversationResponse(response GetConversationRes, w http.ResponseW
 
 		return nil
 
-	case *GetConversationNotFound:
+	case *ErrNotFound:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(404)
 		span.SetStatus(codes.Error, http.StatusText(404))
@@ -216,7 +216,7 @@ func encodeListConversationsResponse(response ListConversationsRes, w http.Respo
 
 		return nil
 
-	case *ErrorResponse:
+	case *ErrUnauthorized:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(401)
 		span.SetStatus(codes.Error, http.StatusText(401))
@@ -249,7 +249,7 @@ func encodeSearchConversationsResponse(response SearchConversationsRes, w http.R
 
 		return nil
 
-	case *ErrorResponse:
+	case *ErrUnauthorized:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(401)
 		span.SetStatus(codes.Error, http.StatusText(401))
@@ -282,7 +282,7 @@ func encodeSendMessageResponse(response SendMessageRes, w http.ResponseWriter, s
 
 		return nil
 
-	case *SendMessageUnauthorized:
+	case *ErrUnauthorized:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(401)
 		span.SetStatus(codes.Error, http.StatusText(401))
@@ -295,7 +295,7 @@ func encodeSendMessageResponse(response SendMessageRes, w http.ResponseWriter, s
 
 		return nil
 
-	case *SendMessageNotFound:
+	case *ErrNotFound:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(404)
 		span.SetStatus(codes.Error, http.StatusText(404))
@@ -328,7 +328,7 @@ func encodeWhoamiResponse(response WhoamiRes, w http.ResponseWriter, span trace.
 
 		return nil
 
-	case *ErrorResponse:
+	case *ErrUnauthorized:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(401)
 		span.SetStatus(codes.Error, http.StatusText(401))

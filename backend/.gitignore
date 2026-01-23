@@ -1,1 +1,3 @@
 /bin
+/cockroach-data
+.cockroach-data

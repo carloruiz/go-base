@@ -2,7 +2,7 @@
 
 generate:
 	go run github.com/ogen-go/ogen/cmd/ogen@latest --target internal/gen --package gen api/openapi.yaml
-	go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0 generate
+	go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0 generate -f db/sqlc.yaml
 
 run:
 	go run ./cmd/server
@@ -33,16 +33,23 @@ setup: setup-hooks install cockroachdb setup-db
 	git config core.hooksPath .githooks
 
 setup-db:
+	# Real local DB
 	cockroach sql --insecure --host=localhost:26258 -e "CREATE USER IF NOT EXISTS webserver;"
 	cockroach sql --insecure --host=localhost:26258 -e "ALTER USER webserver CREATEDB VIEWACTIVITY;"
 	cockroach sql --insecure --host=localhost:26258 --user=webserver -e "CREATE DATABASE IF NOT EXISTS compliance_db;"
+	cockroach sql --insecure --host=localhost:26258 --user=webserver -e "CREATE DATABASE IF NOT EXISTS compliance_db;"
 	cockroach sql --insecure --host=localhost:26258 -e "GRANT ALL ON DATABASE compliance_db TO webserver;"
+	# Testing local DB
+	cockroach sql --insecure --host=localhost:26258 -e "CREATE USER IF NOT EXISTS test_webserver;"
+	cockroach sql --insecure --host=localhost:26258 -e "ALTER USER test_webserver CREATEDB VIEWACTIVITY;"
+	cockroach sql --insecure --host=localhost:26258 --user=test_webserver -e "CREATE DATABASE IF NOT EXISTS test_compliance_db;"
+	cockroach sql --insecure --host=localhost:26258 -e "GRANT ALL ON DATABASE test_compliance_db TO test_webserver;"
 
 install:
 	brew install cockroachdb/tap/cockroach@25.4
 
 cockroachdb:
-	cockroach start-single-node --insecure --advertise-addr='localhost' --sql-addr='localhost:26258' --background
+	cockroach start-single-node --insecure --store=.cockroach-data --advertise-addr='localhost' --sql-addr='localhost:26258' --background
 
 localsql:
 	cockroach sql --insecure --host=localhost:26258

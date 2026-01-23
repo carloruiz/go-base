@@ -35,10 +35,7 @@ func (h *Handler) Health(ctx context.Context) (gen.HealthRes, error) {
 func (h *Handler) Whoami(ctx context.Context) (gen.WhoamiRes, error) {
 	user, ok := UserFromContext(ctx)
 	if !ok {
-		return &gen.ErrorResponse{
-			Error:   "unauthorized",
-			Message: "missing or invalid token",
-		}, nil
+		return &gen.ErrUnauthorized{Message: "missing or invalid token"}, nil
 	}
 
 	return &gen.WhoamiResponse{

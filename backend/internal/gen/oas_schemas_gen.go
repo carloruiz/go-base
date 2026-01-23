@@ -164,67 +164,56 @@ type DeleteConversationNoContent struct{}
 
 func (*DeleteConversationNoContent) deleteConversationRes() {}
 
-type DeleteConversationNotFound ErrorResponse
-
-func (*DeleteConversationNotFound) deleteConversationRes() {}
-
-type DeleteConversationUnauthorized ErrorResponse
-
-func (*DeleteConversationUnauthorized) deleteConversationRes() {}
-
 // DeleteMessageNoContent is response for DeleteMessage operation.
 type DeleteMessageNoContent struct{}
 
 func (*DeleteMessageNoContent) deleteMessageRes() {}
 
-type DeleteMessageNotFound ErrorResponse
-
-func (*DeleteMessageNotFound) deleteMessageRes() {}
-
-type DeleteMessageUnauthorized ErrorResponse
-
-func (*DeleteMessageUnauthorized) deleteMessageRes() {}
-
-// Ref: #/components/schemas/ErrorResponse
-type ErrorResponse struct {
-	// Error code.
-	Error string `json:"error"`
+// Ref: #/components/schemas/ErrNotFound
+type ErrNotFound struct {
 	// Human-readable error message.
 	Message string `json:"message"`
 }
 
-// GetError returns the value of Error.
-func (s *ErrorResponse) GetError() string {
-	return s.Error
-}
-
 // GetMessage returns the value of Message.
-func (s *ErrorResponse) GetMessage() string {
+func (s *ErrNotFound) GetMessage() string {
 	return s.Message
 }
 
-// SetError sets the value of Error.
-func (s *ErrorResponse) SetError(val string) {
-	s.Error = val
-}
-
 // SetMessage sets the value of Message.
-func (s *ErrorResponse) SetMessage(val string) {
+func (s *ErrNotFound) SetMessage(val string) {
 	s.Message = val
 }
 
-func (*ErrorResponse) createConversationRes()  {}
-func (*ErrorResponse) listConversationsRes()   {}
-func (*ErrorResponse) searchConversationsRes() {}
-func (*ErrorResponse) whoamiRes()              {}
+func (*ErrNotFound) deleteConversationRes() {}
+func (*ErrNotFound) deleteMessageRes()      {}
+func (*ErrNotFound) getConversationRes()    {}
+func (*ErrNotFound) sendMessageRes()        {}
 
-type GetConversationNotFound ErrorResponse
+// Ref: #/components/schemas/ErrUnauthorized
+type ErrUnauthorized struct {
+	// Human-readable error message.
+	Message string `json:"message"`
+}
 
-func (*GetConversationNotFound) getConversationRes() {}
+// GetMessage returns the value of Message.
+func (s *ErrUnauthorized) GetMessage() string {
+	return s.Message
+}
 
-type GetConversationUnauthorized ErrorResponse
+// SetMessage sets the value of Message.
+func (s *ErrUnauthorized) SetMessage(val string) {
+	s.Message = val
+}
 
-func (*GetConversationUnauthorized) getConversationRes() {}
+func (*ErrUnauthorized) createConversationRes()  {}
+func (*ErrUnauthorized) deleteConversationRes()  {}
+func (*ErrUnauthorized) deleteMessageRes()       {}
+func (*ErrUnauthorized) getConversationRes()     {}
+func (*ErrUnauthorized) listConversationsRes()   {}
+func (*ErrUnauthorized) searchConversationsRes() {}
+func (*ErrUnauthorized) sendMessageRes()         {}
+func (*ErrUnauthorized) whoamiRes()              {}
 
 type HealthOK HealthResponse
 
@@ -508,10 +497,6 @@ func (s *SearchResult) SetScore(val float64) {
 	s.Score = val
 }
 
-type SendMessageNotFound ErrorResponse
-
-func (*SendMessageNotFound) sendMessageRes() {}
-
 // Ref: #/components/schemas/SendMessageRequest
 type SendMessageRequest struct {
 	Content string `json:"content"`
@@ -526,10 +511,6 @@ func (s *SendMessageRequest) GetContent() string {
 func (s *SendMessageRequest) SetContent(val string) {
 	s.Content = val
 }
-
-type SendMessageUnauthorized ErrorResponse
-
-func (*SendMessageUnauthorized) sendMessageRes() {}
 
 // Ref: #/components/schemas/WhoamiResponse
 type WhoamiResponse struct {
