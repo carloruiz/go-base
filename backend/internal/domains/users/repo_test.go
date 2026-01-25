@@ -1,10 +1,10 @@
-package repo_test
+package users_test
 
 import (
 	"testing"
 
-	"github.com/carloruiz/compliance/internal/database/repo"
 	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/carloruiz/compliance/internal/domains/users"
 	"github.com/carloruiz/compliance/internal/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -15,10 +15,10 @@ func TestCreateUser(t *testing.T) {
 	ctx := testutil.TestContext()
 	db := testutil.TestDB(t, testutil.AutoRollback)
 
-	ssoProvider, err := repo.SSOProvider("google")
+	ssoProvider, err := users.SSOProvider("google")
 	require.NoError(t, err)
 
-	user, err := repo.CreateUser(ctx, db, repo.CreateUserParams{
+	user, err := users.CreateUser(ctx, db, users.CreateUserParams{
 		Email:          "charlie@acme.test",
 		Name:           "Charlie",
 		SSOProvider:    ssoProvider,
@@ -54,15 +54,15 @@ func TestCreateUser(t *testing.T) {
 func TestCreateUser_Errors(t *testing.T) {
 	tests := []struct {
 		name    string
-		params  repo.CreateUserParams
+		params  users.CreateUserParams
 		wantErr string
 	}{
 		{
 			name: "duplicate email",
-			params: repo.CreateUserParams{
+			params: users.CreateUserParams{
 				Email:          "andrew@acme.test", // TestUserAndrew already exists
 				Name:           "Andrew Duplicate",
-				SSOProvider:    repo.SSOProviderGoogle,
+				SSOProvider:    users.SSOProviderGoogle,
 				SSOSubject:     "andrew-dup-id",
 				OrganizationID: testutil.TestOrgAcme.ID,
 			},
@@ -70,10 +70,10 @@ func TestCreateUser_Errors(t *testing.T) {
 		},
 		{
 			name: "duplicate SSO subject",
-			params: repo.CreateUserParams{
+			params: users.CreateUserParams{
 				Email:          "different@acme.test",
 				Name:           "Different User",
-				SSOProvider:    repo.SSOProviderGoogle,
+				SSOProvider:    users.SSOProviderGoogle,
 				SSOSubject:     "andrew-google-id", // TestUserAndrew has this
 				OrganizationID: testutil.TestOrgAcme.ID,
 			},
@@ -81,10 +81,10 @@ func TestCreateUser_Errors(t *testing.T) {
 		},
 		{
 			name: "non-existent organization",
-			params: repo.CreateUserParams{
+			params: users.CreateUserParams{
 				Email:          "orphan@nowhere.test",
 				Name:           "Orphan User",
-				SSOProvider:    repo.SSOProviderGoogle,
+				SSOProvider:    users.SSOProviderGoogle,
 				SSOSubject:     "orphan-id",
 				OrganizationID: uuid.New(),
 			},
@@ -97,7 +97,7 @@ func TestCreateUser_Errors(t *testing.T) {
 			ctx := testutil.TestContext()
 			db := testutil.TestDB(t, testutil.AutoRollback)
 
-			_, err := repo.CreateUser(ctx, db, tt.params)
+			_, err := users.CreateUser(ctx, db, tt.params)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
 		})

@@ -1,4 +1,4 @@
-package repo
+package users
 
 import (
 	"testing"
@@ -7,39 +7,39 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRole_Valid(t *testing.T) {
+func TestSSOProvider_Valid(t *testing.T) {
 	tests := []struct {
 		input    string
-		expected role
+		expected ssoProvider
 	}{
-		{"admin", RoleAdmin},
-		{"member", RoleMember},
+		{"google", SSOProviderGoogle},
+		{"okta", SSOProviderOkta},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.input, func(t *testing.T) {
-			got, err := Role(tc.input)
+			got, err := SSOProvider(tc.input)
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, got)
 		})
 	}
 }
 
-func TestRole_Invalid(t *testing.T) {
+func TestSSOProvider_Invalid(t *testing.T) {
 	tests := []string{
 		"",
-		"Admin",
-		"ADMIN",
-		"owner",
-		"superuser",
+		"Google",
+		"GOOGLE",
+		"azure",
+		"auth0",
 		"invalid",
 	}
 
 	for _, input := range tests {
 		t.Run(input, func(t *testing.T) {
-			_, err := Role(input)
+			_, err := SSOProvider(input)
 			assert.Error(t, err)
-			assert.Contains(t, err.Error(), "invalid role")
+			assert.Contains(t, err.Error(), "invalid SSO provider")
 		})
 	}
 }
