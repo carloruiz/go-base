@@ -29,7 +29,7 @@ type CreateParams struct {
 
 // Create creates a new user with organization membership and admin role.
 func (d *Domain) Create(ctx context.Context, params CreateParams) (sqlc.User, error) {
-	return CreateUser(ctx, d.db, CreateUserParams{
+	return Repo.CreateUser(ctx, d.db, CreateUserParams{
 		Email:          params.Email,
 		Name:           params.Name,
 		SSOProvider:    params.SSOProvider,

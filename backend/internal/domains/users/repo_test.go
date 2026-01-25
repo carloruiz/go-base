@@ -18,7 +18,7 @@ func TestCreateUser(t *testing.T) {
 	ssoProvider, err := users.SSOProvider("google")
 	require.NoError(t, err)
 
-	user, err := users.CreateUser(ctx, db, users.CreateUserParams{
+	user, err := users.Repo.CreateUser(ctx, db, users.CreateUserParams{
 		Email:          "charlie@acme.test",
 		Name:           "Charlie",
 		SSOProvider:    ssoProvider,
@@ -97,7 +97,7 @@ func TestCreateUser_Errors(t *testing.T) {
 			ctx := testutil.TestContext()
 			db := testutil.TestDB(t, testutil.AutoRollback)
 
-			_, err := users.CreateUser(ctx, db, tt.params)
+			_, err := users.Repo.CreateUser(ctx, db, tt.params)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
 		})

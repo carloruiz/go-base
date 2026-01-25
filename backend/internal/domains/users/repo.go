@@ -8,6 +8,12 @@ import (
 	"github.com/google/uuid"
 )
 
+// repo provides database operations for users.
+type repo struct{}
+
+// Repo is the singleton instance for user repository operations.
+var Repo repo
+
 type CreateUserParams struct {
 	Email          string
 	Name           string
@@ -16,7 +22,7 @@ type CreateUserParams struct {
 	OrganizationID uuid.UUID
 }
 
-func CreateUser(ctx context.Context, db *database.DB, params CreateUserParams) (sqlc.User, error) {
+func (repo) CreateUser(ctx context.Context, db *database.DB, params CreateUserParams) (sqlc.User, error) {
 	var user sqlc.User
 
 	err := db.WithTx(ctx, func(tx *database.DB) error {
