@@ -368,7 +368,7 @@ func TestSomething(t *testing.T) {
 
 ### Test Structure: Hybrid Approach
 
-Use a **hybrid approach**: separate function for success cases, table-driven for error cases.
+Use a **hybrid approach**: for some tests use separate functions, for others use table-driven.
 
 **When to use table-driven:**
 - Multiple cases with identical structure (same setup, same assertion pattern)
@@ -456,3 +456,50 @@ func TestCreateUser_Errors(t *testing.T) {
 - Use exported constants (`repo.SSOProviderGoogle`) instead of constructors in tests
 - Validate error messages contain expected constraint names or error types
 - Test fixtures (e.g., `testutil.TestUserAndrew`) are seeded once and available in all tests
+
+## Git Commit Best Practices
+
+Each PR will be a single commit, so commits should be small (most of the time). Write descriptive commit messages following the format below.
+
+The commit message should make it clear what the intent of this change is and the impact of the change to the user. These messages will make it to release notes that other engineers will read when doing deploys.
+
+
+### Commit Message Format
+
+Title is max length 50 chars, the body max line length is 70 chars. This ensures good rendering in git and Github.
+
+#### Changes to Existing Functionality
+
+```
+<package-name>: short high level description
+
+<first stanza explains how the current solution worked and why the change was required>
+
+<second stanza explains the new change and why certain decisions were made to implement it that way>
+```
+
+**Example:**
+
+```
+domains/users: add support for multi-org
+
+Previously, a user could only belong to a single organization. This constraint was enforced by db constraints. This constraint proved to be too limiting as certain users can belong to more than one organization.
+
+This commit adds support for multi-org membership by updating the db constraint and creating a new table for db org membership.
+```
+
+#### Net New Features
+
+```
+<package-name>: short high level description
+
+<first stanza describes the change, design decisions that went into the change and why it was needed>
+```
+
+**Example:**
+
+```
+domains/conversations: add conversation message storage
+
+This commit adds support for storing conversation messages. Messages are stored in a separate table with a foreign key to conversations, allowing for efficient querying and pagination. The design uses a simple text field for content and a boolean flag to distinguish between user and AI messages, keeping the schema flexible for future enhancements.
+```

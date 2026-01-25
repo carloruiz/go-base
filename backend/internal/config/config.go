@@ -16,6 +16,24 @@ import (
 	"github.com/spf13/viper"
 )
 
+// QueueConfig holds configuration for the task queue.
+type QueueConfig struct {
+	// BufferSize is the maximum number of tasks that can be buffered in the queue.
+	BufferSize int `mapstructure:"buffer_size"`
+	// WorkersPerCore is the number of worker goroutines per CPU core.
+	WorkersPerCore int `mapstructure:"workers_per_core"`
+	// EnqueueTimeout is how long to wait when enqueueing a task to a full queue.
+	EnqueueTimeout time.Duration `mapstructure:"enqueue_timeout"`
+}
+
+// EmbeddingConfig holds configuration for the embedding service.
+type EmbeddingConfig struct {
+	// Model is the embedding model to use (e.g., "gemini-embedding-001").
+	Model string `mapstructure:"model"`
+	// OutputDimensions is the number of dimensions for the embedding vector.
+	OutputDimensions int `mapstructure:"output_dimensions"`
+}
+
 // DatabaseConfig holds database connection configuration.
 type DatabaseConfig struct {
 	Host            string        `mapstructure:"host"`
@@ -74,6 +92,12 @@ type Config struct {
 	MetricsPrefix string `mapstructure:"metrics_prefix"`
 	// Database holds database connection configuration.
 	Database DatabaseConfig `mapstructure:"database"`
+	// Queue holds task queue configuration.
+	Queue QueueConfig `mapstructure:"queue"`
+	// GoogleAPIKey is the API key for Google GenAI services.
+	GoogleAPIKey string `mapstructure:"google_api_key"`
+	// Embedding holds embedding service configuration.
+	Embedding EmbeddingConfig `mapstructure:"embedding"`
 }
 
 // String returns a string representation of the config with secrets redacted.

@@ -3,8 +3,9 @@ package api
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/database/repo"
+	"github.com/carloruiz/compliance/internal/domains/conversations"
 	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/carloruiz/compliance/internal/dbutil"
 	"github.com/carloruiz/compliance/internal/gen"
 	"github.com/cockroachdb/errors"
 )
@@ -16,7 +17,7 @@ func (h *Handler) CreateConversation(ctx context.Context, req *gen.CreateConvers
 		return &gen.ErrUnauthorized{Message: "missing or invalid token"}, nil
 	}
 
-	result, err := repo.CreateConversation(ctx, h.db, repo.CreateConversationParams{
+	result, err := h.conversations.Create(ctx, conversations.CreateParams{
 		UserID:         user.UserID,
 		OrganizationID: user.OrganizationID,
 		Content:        req.Content,
@@ -41,7 +42,7 @@ func (h *Handler) ListConversations(ctx context.Context) (gen.ListConversationsR
 		return &gen.ErrUnauthorized{Message: "missing or invalid token"}, nil
 	}
 
-	convs, err := repo.ListConversations(ctx, h.db, user.UserID, user.OrganizationID)
+	convs, err := h.conversations.List(ctx, user.UserID, user.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -63,9 +64,9 @@ func (h *Handler) GetConversation(ctx context.Context, params gen.GetConversatio
 		return &gen.ErrUnauthorized{Message: "missing or invalid token"}, nil
 	}
 
-	conv, err := repo.GetConversation(ctx, h.db, params.ConversationId, user.UserID, user.OrganizationID)
+	conv, err := h.conversations.Get(ctx, params.ConversationId, user.UserID, user.OrganizationID)
 	if err != nil {
-		if errors.Is(err, repo.ErrConversationNotFound) {
+		if errors.Is(err, dbutil.ErrNotFound) {
 			return &gen.ErrNotFound{Message: "conversation not found"}, nil
 		}
 		return nil, err
@@ -113,7 +114,7 @@ func (h *Handler) SendMessage(ctx context.Context, req *gen.SendMessageRequest, 
 		return &gen.ErrUnauthorized{Message: "missing or invalid token"}, nil
 	}
 
-	msg, err := repo.StoreMessage(ctx, h.db, repo.StoreMessageParams{
+	msg, err := h.conversations.SendMessage(ctx, conversations.SendMessageParams{
 		ConversationID: params.ConversationId,
 		UserID:         user.UserID,
 		OrganizationID: user.OrganizationID,
@@ -121,7 +122,7 @@ func (h *Handler) SendMessage(ctx context.Context, req *gen.SendMessageRequest, 
 		AiMessage:      false,
 	})
 	if err != nil {
-		if errors.Is(err, repo.ErrConversationNotFound) {
+		if errors.Is(err, dbutil.ErrNotFound) {
 			return &gen.ErrNotFound{Message: "conversation not found"}, nil
 		}
 		return nil, err
@@ -138,9 +139,9 @@ func (h *Handler) DeleteConversation(ctx context.Context, params gen.DeleteConve
 		return &gen.ErrUnauthorized{Message: "missing or invalid token"}, nil
 	}
 
-	err := repo.DeleteConversation(ctx, h.db, params.ConversationId, user.UserID, user.OrganizationID)
+	err := h.conversations.DeleteConversation(ctx, params.ConversationId, user.UserID, user.OrganizationID)
 	if err != nil {
-		if errors.Is(err, repo.ErrConversationNotFound) {
+		if errors.Is(err, dbutil.ErrNotFound) {
 			return &gen.ErrNotFound{Message: "conversation not found"}, nil
 		}
 		return nil, err
@@ -156,17 +157,14 @@ func (h *Handler) DeleteMessage(ctx context.Context, params gen.DeleteMessagePar
 		return &gen.ErrUnauthorized{Message: "missing or invalid token"}, nil
 	}
 
-	err := repo.DeleteMessage(ctx, h.db, repo.DeleteMessageParams{
+	err := h.conversations.DeleteMessage(ctx, conversations.DeleteMessageParams{
 		ConversationID: params.ConversationId,
 		MessageID:      params.MessageId,
 		UserID:         user.UserID,
 		OrganizationID: user.OrganizationID,
 	})
 	if err != nil {
-		if errors.Is(err, repo.ErrConversationNotFound) {
-			return &gen.ErrNotFound{Message: "conversation not found"}, nil
-		}
-		if errors.Is(err, repo.ErrMessageNotFound) {
+		if errors.Is(err, dbutil.ErrNotFound) {
 			return &gen.ErrNotFound{Message: "message not found"}, nil
 		}
 		return nil, err

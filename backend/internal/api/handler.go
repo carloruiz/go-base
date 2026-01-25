@@ -3,19 +3,21 @@ package api
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/database"
+	"github.com/carloruiz/compliance/internal/domains/conversations"
 	"github.com/carloruiz/compliance/internal/gen"
 	"github.com/carloruiz/compliance/internal/health"
 )
 
 // Handler implements the generated gen.Handler interface.
 type Handler struct {
-	db *database.DB
+	conversations *conversations.Domain
 }
 
 // NewHandler creates a new API handler.
-func NewHandler(db *database.DB) *Handler {
-	return &Handler{db: db}
+func NewHandler(convDomain *conversations.Domain) *Handler {
+	return &Handler{
+		conversations: convDomain,
+	}
 }
 
 // Health implements gen.Handler.

@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 
+	// Automatically sets GOMAXPROCS to match container CPU quota.
+	_ "go.uber.org/automaxprocs"
+
 	"github.com/carloruiz/compliance/internal/config"
 	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/health"
@@ -42,7 +45,7 @@ func main() {
 		logging.Fatalf(ctx, "failed to run migrations: %v", err)
 	}
 
-	srv, err := server.New(cfg, pool)
+	srv, err := server.New(ctx, cfg, pool)
 	if err != nil {
 		logging.Fatalf(ctx, "failed to create server: %v", err)
 	}

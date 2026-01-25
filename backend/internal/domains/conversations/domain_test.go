@@ -1,9 +1,10 @@
-package repo_test
+package conversations_test
 
 import (
 	"testing"
 
-	"github.com/carloruiz/compliance/internal/database/repo"
+	"github.com/carloruiz/compliance/internal/dbutil"
+	"github.com/carloruiz/compliance/internal/domains/conversations"
 	"github.com/carloruiz/compliance/internal/testutil"
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
@@ -11,11 +12,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCreateConversation(t *testing.T) {
-	ctx := testutil.TestContext()
+func testDomain(t *testing.T) *conversations.Domain {
 	db := testutil.TestDB(t, testutil.AutoRollback)
+	queue := testutil.TestQueue()
+	embedder := testutil.TestEmbedder()
+	return conversations.NewDomain(db, queue, embedder)
+}
 
-	result, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+func TestDomain_Create(t *testing.T) {
+	ctx := testutil.TestContext()
+	domain := testDomain(t)
+
+	result, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Hello world, this is my first message",
@@ -31,13 +39,13 @@ func TestCreateConversation(t *testing.T) {
 	assert.False(t, result.Message.AiMessage)
 }
 
-func TestCreateConversation_TitleTruncation(t *testing.T) {
+func TestDomain_Create_TitleTruncation(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	longContent := "one two three four five six seven eight nine ten eleven twelve thirteen"
 
-	result, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	result, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        longContent,
@@ -47,12 +55,12 @@ func TestCreateConversation_TitleTruncation(t *testing.T) {
 	assert.Equal(t, "one two three four five six seven eight nine ten...", result.Conversation.Title)
 }
 
-func TestGetConversation(t *testing.T) {
+func TestDomain_Get(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create a conversation first
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Test message",
@@ -60,7 +68,7 @@ func TestGetConversation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Get the conversation
-	got, err := repo.GetConversation(ctx, db, created.Conversation.ID, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
+	got, err := domain.Get(ctx, created.Conversation.ID, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
 
 	require.NoError(t, err)
 	assert.Equal(t, created.Conversation.ID, got.Conversation.ID)
@@ -68,21 +76,21 @@ func TestGetConversation(t *testing.T) {
 	assert.Equal(t, "Test message", got.Messages[0].Content)
 }
 
-func TestGetConversation_NotFound(t *testing.T) {
+func TestDomain_Get_NotFound(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
-	_, err := repo.GetConversation(ctx, db, uuid.New(), testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
+	_, err := domain.Get(ctx, uuid.New(), testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
 
-	assert.True(t, errors.Is(err, repo.ErrConversationNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestGetConversation_WrongOwner(t *testing.T) {
+func TestDomain_Get_WrongOwner(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create a conversation as Andrew
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Andrew's message",
@@ -90,24 +98,24 @@ func TestGetConversation_WrongOwner(t *testing.T) {
 	require.NoError(t, err)
 
 	// Try to access as Becky
-	_, err = repo.GetConversation(ctx, db, created.Conversation.ID, testutil.TestUserBecky.ID, testutil.TestOrgFoobar.ID)
+	_, err = domain.Get(ctx, created.Conversation.ID, testutil.TestUserBecky.ID, testutil.TestOrgFoobar.ID)
 
-	assert.True(t, errors.Is(err, repo.ErrConversationNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestListConversations(t *testing.T) {
+func TestDomain_List(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create multiple conversations
-	_, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	_, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "First conversation",
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	_, err = domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Second conversation",
@@ -115,28 +123,28 @@ func TestListConversations(t *testing.T) {
 	require.NoError(t, err)
 
 	// List conversations
-	convs, err := repo.ListConversations(ctx, db, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
+	convs, err := domain.List(ctx, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
 
 	require.NoError(t, err)
 	assert.Len(t, convs, 2)
 }
 
-func TestListConversations_Empty(t *testing.T) {
+func TestDomain_List_Empty(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
-	convs, err := repo.ListConversations(ctx, db, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
+	convs, err := domain.List(ctx, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
 
 	require.NoError(t, err)
 	assert.Empty(t, convs)
 }
 
-func TestListConversations_IsolatedByUser(t *testing.T) {
+func TestDomain_List_IsolatedByUser(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create conversation as Andrew
-	_, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	_, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Andrew's conversation",
@@ -144,26 +152,26 @@ func TestListConversations_IsolatedByUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// Becky should not see Andrew's conversations
-	convs, err := repo.ListConversations(ctx, db, testutil.TestUserBecky.ID, testutil.TestOrgFoobar.ID)
+	convs, err := domain.List(ctx, testutil.TestUserBecky.ID, testutil.TestOrgFoobar.ID)
 
 	require.NoError(t, err)
 	assert.Empty(t, convs)
 }
 
-func TestStoreMessage(t *testing.T) {
+func TestDomain_SendMessage(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create a conversation first
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Initial message",
 	})
 	require.NoError(t, err)
 
-	// Store a new message
-	msg, err := repo.StoreMessage(ctx, db, repo.StoreMessageParams{
+	// Send a new message
+	msg, err := domain.SendMessage(ctx, conversations.SendMessageParams{
 		ConversationID: created.Conversation.ID,
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
@@ -177,18 +185,18 @@ func TestStoreMessage(t *testing.T) {
 	assert.False(t, msg.AiMessage)
 }
 
-func TestStoreMessage_AIMessage(t *testing.T) {
+func TestDomain_SendMessage_AIMessage(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "User question",
 	})
 	require.NoError(t, err)
 
-	msg, err := repo.StoreMessage(ctx, db, repo.StoreMessageParams{
+	msg, err := domain.SendMessage(ctx, conversations.SendMessageParams{
 		ConversationID: created.Conversation.ID,
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
@@ -200,11 +208,11 @@ func TestStoreMessage_AIMessage(t *testing.T) {
 	assert.True(t, msg.AiMessage)
 }
 
-func TestStoreMessage_NotFound(t *testing.T) {
+func TestDomain_SendMessage_NotFound(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
-	_, err := repo.StoreMessage(ctx, db, repo.StoreMessageParams{
+	_, err := domain.SendMessage(ctx, conversations.SendMessageParams{
 		ConversationID: uuid.New(),
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
@@ -212,23 +220,23 @@ func TestStoreMessage_NotFound(t *testing.T) {
 		AiMessage:      false,
 	})
 
-	assert.True(t, errors.Is(err, repo.ErrConversationNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestStoreMessage_WrongOwner(t *testing.T) {
+func TestDomain_SendMessage_WrongOwner(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create as Andrew
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Andrew's conversation",
 	})
 	require.NoError(t, err)
 
-	// Try to store as Becky
-	_, err = repo.StoreMessage(ctx, db, repo.StoreMessageParams{
+	// Try to send as Becky
+	_, err = domain.SendMessage(ctx, conversations.SendMessageParams{
 		ConversationID: created.Conversation.ID,
 		UserID:         testutil.TestUserBecky.ID,
 		OrganizationID: testutil.TestOrgFoobar.ID,
@@ -236,15 +244,15 @@ func TestStoreMessage_WrongOwner(t *testing.T) {
 		AiMessage:      false,
 	})
 
-	assert.True(t, errors.Is(err, repo.ErrConversationNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestDeleteConversation(t *testing.T) {
+func TestDomain_DeleteConversation(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create a conversation
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "To be deleted",
@@ -252,29 +260,29 @@ func TestDeleteConversation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Delete it
-	err = repo.DeleteConversation(ctx, db, created.Conversation.ID, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
+	err = domain.DeleteConversation(ctx, created.Conversation.ID, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
 	require.NoError(t, err)
 
 	// Verify it's gone
-	_, err = repo.GetConversation(ctx, db, created.Conversation.ID, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
-	assert.True(t, errors.Is(err, repo.ErrConversationNotFound))
+	_, err = domain.Get(ctx, created.Conversation.ID, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestDeleteConversation_NotFound(t *testing.T) {
+func TestDomain_DeleteConversation_NotFound(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
-	err := repo.DeleteConversation(ctx, db, uuid.New(), testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
+	err := domain.DeleteConversation(ctx, uuid.New(), testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
 
-	assert.True(t, errors.Is(err, repo.ErrConversationNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestDeleteConversation_WrongOwner(t *testing.T) {
+func TestDomain_DeleteConversation_WrongOwner(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create as Andrew
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Andrew's conversation",
@@ -282,24 +290,24 @@ func TestDeleteConversation_WrongOwner(t *testing.T) {
 	require.NoError(t, err)
 
 	// Try to delete as Becky
-	err = repo.DeleteConversation(ctx, db, created.Conversation.ID, testutil.TestUserBecky.ID, testutil.TestOrgFoobar.ID)
+	err = domain.DeleteConversation(ctx, created.Conversation.ID, testutil.TestUserBecky.ID, testutil.TestOrgFoobar.ID)
 
-	assert.True(t, errors.Is(err, repo.ErrConversationNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestDeleteMessage(t *testing.T) {
+func TestDomain_DeleteMessage(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create a conversation with messages
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "First message",
 	})
 	require.NoError(t, err)
 
-	secondMsg, err := repo.StoreMessage(ctx, db, repo.StoreMessageParams{
+	secondMsg, err := domain.SendMessage(ctx, conversations.SendMessageParams{
 		ConversationID: created.Conversation.ID,
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
@@ -309,7 +317,7 @@ func TestDeleteMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Delete second message
-	err = repo.DeleteMessage(ctx, db, repo.DeleteMessageParams{
+	err = domain.DeleteMessage(ctx, conversations.DeleteMessageParams{
 		ConversationID: created.Conversation.ID,
 		MessageID:      secondMsg.ID,
 		UserID:         testutil.TestUserAndrew.ID,
@@ -318,18 +326,18 @@ func TestDeleteMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify conversation still exists with only first message
-	conv, err := repo.GetConversation(ctx, db, created.Conversation.ID, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
+	conv, err := domain.Get(ctx, created.Conversation.ID, testutil.TestUserAndrew.ID, testutil.TestOrgAcme.ID)
 	require.NoError(t, err)
 	assert.Len(t, conv.Messages, 1)
 	assert.Equal(t, "First message", conv.Messages[0].Content)
 }
 
-func TestDeleteMessage_NotFound(t *testing.T) {
+func TestDomain_DeleteMessage_NotFound(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create a conversation
-	created, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	created, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Some message",
@@ -337,29 +345,29 @@ func TestDeleteMessage_NotFound(t *testing.T) {
 	require.NoError(t, err)
 
 	// Try to delete non-existent message
-	err = repo.DeleteMessage(ctx, db, repo.DeleteMessageParams{
+	err = domain.DeleteMessage(ctx, conversations.DeleteMessageParams{
 		ConversationID: created.Conversation.ID,
 		MessageID:      uuid.New(),
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 	})
 
-	assert.True(t, errors.Is(err, repo.ErrMessageNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestDeleteMessage_WrongConversation(t *testing.T) {
+func TestDomain_DeleteMessage_WrongConversation(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
 	// Create two conversations
-	conv1, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	conv1, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Conversation 1 message",
 	})
 	require.NoError(t, err)
 
-	conv2, err := repo.CreateConversation(ctx, db, repo.CreateConversationParams{
+	conv2, err := domain.Create(ctx, conversations.CreateParams{
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 		Content:        "Conversation 2 message",
@@ -367,26 +375,26 @@ func TestDeleteMessage_WrongConversation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Try to delete conv1's message using conv2's ID
-	err = repo.DeleteMessage(ctx, db, repo.DeleteMessageParams{
+	err = domain.DeleteMessage(ctx, conversations.DeleteMessageParams{
 		ConversationID: conv2.Conversation.ID,
 		MessageID:      conv1.Message.ID,
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 	})
 
-	assert.True(t, errors.Is(err, repo.ErrMessageNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }
 
-func TestDeleteMessage_ConversationNotFound(t *testing.T) {
+func TestDomain_DeleteMessage_ConversationNotFound(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := testDomain(t)
 
-	err := repo.DeleteMessage(ctx, db, repo.DeleteMessageParams{
+	err := domain.DeleteMessage(ctx, conversations.DeleteMessageParams{
 		ConversationID: uuid.New(),
 		MessageID:      uuid.New(),
 		UserID:         testutil.TestUserAndrew.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 	})
 
-	assert.True(t, errors.Is(err, repo.ErrConversationNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
 }

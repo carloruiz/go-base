@@ -7,6 +7,17 @@ json_logging: true
 otel_endpoint: otlp.us5.datadoghq.com
 metrics_prefix: compliance
 
+google_api_key: ""
+
+queue:
+  buffer_size: 1000
+  workers_per_core: 25
+  enqueue_timeout: 5s
+
+embedding:
+  model: "gemini-embedding-001"
+  output_dimensions: 768
+
 database:
   host: localhost
   port: 26258
