@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/cockroachdb/errors"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -27,7 +28,7 @@ func (d *DB) WithTx(ctx context.Context, fn func(tx *DB) error) error {
 
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return errors.Wrap(err, "failed to begin transaction")
 	}
 	defer tx.Rollback(ctx)
 
@@ -37,9 +38,9 @@ func (d *DB) WithTx(ctx context.Context, fn func(tx *DB) error) error {
 		inTx:    true,
 	}
 	if err := fn(txDB); err != nil {
-		return err
+		return errors.WithStack(err)
 	}
-	return tx.Commit(ctx)
+	return errors.Wrap(tx.Commit(ctx), "failed to commit transaction")
 }
 
 // TxDB represents a database transaction that can be rolled back.
@@ -63,7 +64,7 @@ func (d *DB) BeginTx(ctx context.Context) (*TxDB, error) {
 
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrap(err, "failed to begin transaction")
 	}
 
 	txDB := &DB{

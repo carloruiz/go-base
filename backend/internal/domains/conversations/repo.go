@@ -60,7 +60,7 @@ func (repo) CreateConversation(ctx context.Context, db *database.DB, userID, org
 			Title:          generateTitle(content),
 		})
 		if err != nil {
-			return err
+			return errors.Wrap(err, "failed to create conversation")
 		}
 
 		msg, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
@@ -68,8 +68,8 @@ func (repo) CreateConversation(ctx context.Context, db *database.DB, userID, org
 			Content:        content,
 			AiMessage:      false,
 		})
-		return err
+		return errors.Wrap(err, "failed to create conversation message")
 	})
 
-	return conv, msg, errors.Wrap(err, "failed to create conversation")
+	return conv, msg, err
 }

@@ -5,6 +5,7 @@ import (
 
 	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
 )
 
@@ -34,7 +35,7 @@ func (repo) CreateUser(ctx context.Context, db *database.DB, params CreateUserPa
 			SsoSubject:  params.SSOSubject,
 		})
 		if err != nil {
-			return err
+			return errors.Wrap(err, "failed to create user")
 		}
 
 		err = tx.AddUserToOrganization(ctx, sqlc.AddUserToOrganizationParams{
@@ -42,7 +43,7 @@ func (repo) CreateUser(ctx context.Context, db *database.DB, params CreateUserPa
 			OrganizationID: params.OrganizationID,
 		})
 		if err != nil {
-			return err
+			return errors.Wrap(err, "failed to add user to organization")
 		}
 
 		_, err = tx.AddUserRole(ctx, sqlc.AddUserRoleParams{
@@ -50,7 +51,7 @@ func (repo) CreateUser(ctx context.Context, db *database.DB, params CreateUserPa
 			OrganizationID: params.OrganizationID,
 			Role:           string(RoleAdmin),
 		})
-		return err
+		return errors.Wrap(err, "failed to add user role")
 	})
 
 	return user, err

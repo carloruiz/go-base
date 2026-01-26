@@ -82,55 +82,51 @@ sqlc config is in `db/sqlc.yaml`. UUIDs use `github.com/google/uuid.UUID`.
 
 #### Step 3: Create Repo (if needed)
 
-Create a repo in `internal/database/repo/` when you need:
+Create a repo in `internal/domains/<domain>/repo.go` when you need:
 - Multi-query transactions
 - Business logic (ownership checks, derived fields)
 - Custom error types
 - Validated enum types
 
-**Example** (see `internal/database/repo/conversations.go`):
+**Example** (see `internal/domains/conversations/repo.go`):
 
 ```go
-package repo
+package conversations
 
-var ErrConversationNotFound = errors.New("conversation not found")
+import "github.com/cockroachdb/errors"
 
-type CreateConversationParams struct {
-    UserID         uuid.UUID
-    OrganizationID uuid.UUID
-    Content        string
-}
+// repo provides database operations for conversations.
+type repo struct{}
 
-type CreateConversationResult struct {
-    Conversation sqlc.Conversation
-    Message      sqlc.ConversationMessage
-}
+// Repo is the singleton instance for conversation repository operations.
+var Repo repo
 
 // CreateConversation creates conversation + first message in a transaction.
 // Title is auto-generated from first 10 words of content.
-func CreateConversation(ctx context.Context, db *database.DB, params CreateConversationParams) (CreateConversationResult, error) {
-    var result CreateConversationResult
+func (repo) CreateConversation(ctx context.Context, db *database.DB, userID, orgID uuid.UUID, content string) (sqlc.Conversation, sqlc.ConversationMessage, error) {
+    var conv sqlc.Conversation
+    var msg sqlc.ConversationMessage
 
     err := db.WithTx(ctx, func(tx *database.DB) error {
         var err error
-        result.Conversation, err = tx.CreateConversation(ctx, sqlc.CreateConversationParams{
-            UserID:         params.UserID,
-            OrganizationID: params.OrganizationID,
-            Title:          generateTitle(params.Content),
+        conv, err = tx.CreateConversation(ctx, sqlc.CreateConversationParams{
+            UserID:         userID,
+            OrganizationID: orgID,
+            Title:          generateTitle(content),
         })
         if err != nil {
-            return err
+            return errors.Wrap(err, "failed to create conversation")
         }
 
-        result.Message, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
-            ConversationID: result.Conversation.ID,
-            Content:        params.Content,
+        msg, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
+            ConversationID: conv.ID,
+            Content:        content,
             AiMessage:      false,
         })
-        return err
+        return errors.Wrap(err, "failed to create message")
     })
 
-    return result, err
+    return conv, msg, err
 }
 ```
 
@@ -190,6 +186,58 @@ See `internal/database/repo/users_test.go` for an example.
 ```bash
 make generate  # runs ogen (OpenAPI) and sqlc
 ```
+
+## Error Handling
+
+Use `github.com/cockroachdb/errors` for all error handling.
+
+### Boundary Packages (Third-Party Interfaces)
+
+Packages that interface with external APIs or libraries **MUST** wrap all returned errors with stack traces. This includes:
+- `internal/database` - PostgreSQL via pgx
+- `internal/embedding` - Gemini API
+- `internal/queue` - Background job processing
+- Any package calling external HTTP APIs
+
+Use `errors.Wrap(err, "message")` to add context, or `errors.WithStack(err)` to preserve the original error:
+
+```go
+// Wrapping with context
+result, err := externalAPI.Call(ctx, params)
+if err != nil {
+    return errors.Wrap(err, "failed to call external API")
+}
+
+// Preserving original error (e.g., for sentinel errors)
+if err != nil {
+    return errors.WithStack(err)
+}
+```
+
+### Internal Packages (Callers)
+
+Packages calling other internal packages can **assume errors are already wrapped** with stack traces. Do not re-wrap:
+
+```go
+// Good - just return the error
+user, err := users.Repo.CreateUser(ctx, db, params)
+if err != nil {
+    return err
+}
+
+// Good - add context without re-wrapping the stack
+user, err := users.Repo.CreateUser(ctx, db, params)
+if err != nil {
+    return errors.WithMessage(err, "while creating admin user")
+}
+
+// Bad - double-wrapping creates duplicate stack traces
+if err != nil {
+    return errors.Wrap(err, "failed to create user")  // Don't do this
+}
+```
+
+Use `errors.WithMessage(err, "context")` when you need to add context without adding another stack trace.
 
 ## Secrets
 

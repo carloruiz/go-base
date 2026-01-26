@@ -133,7 +133,7 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 			AiMessage:      params.AiMessage,
 		})
 		if err != nil {
-			return errors.WithStack(err)
+			return errors.Wrap(err, "error creating conversation message")
 		}
 
 		return tx.TouchConversation(ctx, params.ConversationID)
@@ -165,7 +165,11 @@ func (d *Domain) DeleteConversation(ctx context.Context, id, userID, orgID uuid.
 			return err
 		}
 
-		return errors.Wrap(tx.DeleteConversation(ctx, id), "failed to delete conversation")
+		if err := tx.DeleteConversation(ctx, id); err != nil {
+			return errors.Wrap(err, "error deleting conversation")
+		}
+
+		return nil
 	})
 }
 
@@ -190,13 +194,18 @@ func (d *Domain) DeleteMessage(ctx context.Context, params DeleteMessageParams) 
 		// Verify message belongs to conversation
 		msg, err := tx.GetConversationMessage(ctx, params.MessageID)
 		if err != nil {
-			return errors.WithStack(err)
+			return errors.Wrap(err, "error getting message")
 		}
 
 		if msg.ConversationID != params.ConversationID {
 			return dbutil.ErrNotAllowed
 		}
 
-		return tx.DeleteConversationMessage(ctx, params.MessageID)
+		err = tx.DeleteConversationMessage(ctx, params.MessageID)
+		if err != nil {
+			return errors.Wrap(err, "error deleting message")
+		}
+
+		return nil
 	})
 }
