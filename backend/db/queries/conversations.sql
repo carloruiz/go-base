@@ -8,6 +8,11 @@ SELECT id, user_id, organization_id, title, created_at, updated_at
 FROM conversations
 WHERE id = $1 AND user_id = $2 AND organization_id = $3;
 
+-- name: GetConversationByID :one
+SELECT id, user_id, organization_id, title, created_at, updated_at
+FROM conversations
+WHERE id = $1;
+
 -- name: ListConversationsForUser :many
 SELECT id, user_id, organization_id, title, created_at, updated_at
 FROM conversations

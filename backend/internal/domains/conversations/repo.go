@@ -6,8 +6,10 @@ import (
 
 	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/carloruiz/compliance/internal/dbutil"
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // repo provides database operations for conversations.
@@ -23,6 +25,25 @@ func generateTitle(content string) string {
 		return strings.Join(words[:10], " ") + "..."
 	}
 	return strings.Join(words, " ")
+}
+
+// ValidateConversationOwnership checks if a conversation exists and belongs to the user/org.
+// Returns nil if valid, ErrNotFound if conversation doesn't exist,
+// ErrNotAllowed if conversation exists but belongs to different user/org.
+func (repo) ValidateConversationOwnership(ctx context.Context, db *database.DB, id, userID, orgID uuid.UUID) error {
+	conv, err := db.GetConversationByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errors.WithStack(dbutil.ErrNotFound)
+		}
+		return errors.WithStack(err)
+	}
+
+	if conv.UserID != userID || conv.OrganizationID != orgID {
+		return errors.WithStack(dbutil.ErrNotAllowed)
+	}
+
+	return nil
 }
 
 // CreateConversation creates a conversation and its first message in a transaction.

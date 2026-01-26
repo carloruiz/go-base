@@ -1,17 +1,18 @@
-package embedding
+package conversations
 
 import (
 	"context"
 
 	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/carloruiz/compliance/internal/embedding"
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
 )
 
 // Task generates and stores an embedding for a message.
 type Task struct {
-	Embedder       Embedder
+	Embedder       embedding.Embedder
 	DB             *database.DB
 	MessageID      uuid.UUID
 	UserID         uuid.UUID

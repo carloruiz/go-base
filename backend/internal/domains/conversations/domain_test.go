@@ -244,7 +244,7 @@ func TestDomain_SendMessage_WrongOwner(t *testing.T) {
 		AiMessage:      false,
 	})
 
-	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotAllowed))
 }
 
 func TestDomain_DeleteConversation(t *testing.T) {
@@ -292,7 +292,7 @@ func TestDomain_DeleteConversation_WrongOwner(t *testing.T) {
 	// Try to delete as Becky
 	err = domain.DeleteConversation(ctx, created.Conversation.ID, testutil.TestUserBecky.ID, testutil.TestOrgFoobar.ID)
 
-	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotAllowed))
 }
 
 func TestDomain_DeleteMessage(t *testing.T) {
@@ -382,7 +382,7 @@ func TestDomain_DeleteMessage_WrongConversation(t *testing.T) {
 		OrganizationID: testutil.TestOrgAcme.ID,
 	})
 
-	assert.True(t, errors.Is(err, dbutil.ErrNotFound))
+	assert.True(t, errors.Is(err, dbutil.ErrNotAllowed))
 }
 
 func TestDomain_DeleteMessage_ConversationNotFound(t *testing.T) {

@@ -73,6 +73,26 @@ func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams
 	return i, err
 }
 
+const getConversationByID = `-- name: GetConversationByID :one
+SELECT id, user_id, organization_id, title, created_at, updated_at
+FROM conversations
+WHERE id = $1
+`
+
+func (q *Queries) GetConversationByID(ctx context.Context, id uuid.UUID) (Conversation, error) {
+	row := q.db.QueryRow(ctx, getConversationByID, id)
+	var i Conversation
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.OrganizationID,
+		&i.Title,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listConversationsForUser = `-- name: ListConversationsForUser :many
 SELECT id, user_id, organization_id, title, created_at, updated_at
 FROM conversations

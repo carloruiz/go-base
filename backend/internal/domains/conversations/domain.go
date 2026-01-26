@@ -5,6 +5,7 @@ import (
 
 	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/carloruiz/compliance/internal/dbutil"
 	"github.com/carloruiz/compliance/internal/embedding"
 	"github.com/carloruiz/compliance/internal/queue"
 	"github.com/cockroachdb/errors"
@@ -59,7 +60,7 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult,
 	}
 
 	// Enqueue AFTER transaction commits - d.db is pool, not tx
-	if err := d.queue.Enqueue(ctx, &embedding.Task{
+	if err := d.queue.Enqueue(ctx, &Task{
 		Embedder:       d.embedder,
 		DB:             d.db,
 		MessageID:      result.Message.ID,
@@ -121,16 +122,11 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 	var msg sqlc.ConversationMessage
 
 	err := d.db.WithTx(ctx, func(tx *database.DB) error {
-		// Verify ownership
-		_, err := tx.GetConversation(ctx, sqlc.GetConversationParams{
-			ID:             params.ConversationID,
-			UserID:         params.UserID,
-			OrganizationID: params.OrganizationID,
-		})
-		if err != nil {
-			return errors.WithStack(err)
+		if err := Repo.ValidateConversationOwnership(ctx, tx, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
+			return err
 		}
 
+		var err error
 		msg, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
 			ConversationID: params.ConversationID,
 			Content:        params.Content,
@@ -146,7 +142,7 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 		return msg, err
 	}
 
-	if err := d.queue.Enqueue(ctx, &embedding.Task{
+	if err := d.queue.Enqueue(ctx, &Task{
 		Embedder:       d.embedder,
 		DB:             d.db,
 		MessageID:      msg.ID,
@@ -161,17 +157,12 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 }
 
 // DeleteConversation deletes a conversation, verifying ownership.
-// Returns dbutil.ErrNotFound if not found or not owned by user.
+// Returns dbutil.ErrNotFound if not found, ErrNotAllowed if not owned by user.
+// TODO: just mark it as deleted instead of deleting it?
 func (d *Domain) DeleteConversation(ctx context.Context, id, userID, orgID uuid.UUID) error {
 	return d.db.WithTx(ctx, func(tx *database.DB) error {
-		// Verify ownership
-		_, err := tx.GetConversation(ctx, sqlc.GetConversationParams{
-			ID:             id,
-			UserID:         userID,
-			OrganizationID: orgID,
-		})
-		if err != nil {
-			return errors.WithStack(err)
+		if err := Repo.ValidateConversationOwnership(ctx, tx, id, userID, orgID); err != nil {
+			return err
 		}
 
 		return errors.Wrap(tx.DeleteConversation(ctx, id), "failed to delete conversation")
@@ -187,18 +178,13 @@ type DeleteMessageParams struct {
 }
 
 // DeleteMessage deletes a message from a conversation, verifying ownership.
-// Returns dbutil.ErrNotFound if conversation not found or not owned.
+// Returns dbutil.ErrNotFound if conversation not found, ErrNotAllowed if not owned.
 // Returns dbutil.ErrNotFound if message not found or doesn't belong to conversation.
+// TODO: just mark it as deleted instead of deleting it.
 func (d *Domain) DeleteMessage(ctx context.Context, params DeleteMessageParams) error {
 	return d.db.WithTx(ctx, func(tx *database.DB) error {
-		// Verify conversation ownership
-		_, err := tx.GetConversation(ctx, sqlc.GetConversationParams{
-			ID:             params.ConversationID,
-			UserID:         params.UserID,
-			OrganizationID: params.OrganizationID,
-		})
-		if err != nil {
-			return errors.WithStack(err)
+		if err := Repo.ValidateConversationOwnership(ctx, tx, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
+			return err
 		}
 
 		// Verify message belongs to conversation
@@ -208,8 +194,7 @@ func (d *Domain) DeleteMessage(ctx context.Context, params DeleteMessageParams) 
 		}
 
 		if msg.ConversationID != params.ConversationID {
-			// TODO: create a new type for this ErrNotAllowed
-			return errors.New("message does not belong to conversation")
+			return dbutil.ErrNotAllowed
 		}
 
 		return tx.DeleteConversationMessage(ctx, params.MessageID)
