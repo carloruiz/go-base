@@ -3,8 +3,8 @@ package users_test
 import (
 	"testing"
 
-	"github.com/carloruiz/compliance/internal/database/sqlc"
 	"github.com/carloruiz/compliance/internal/domains/users"
+	"github.com/carloruiz/compliance/internal/domains/users/sqlc"
 	"github.com/carloruiz/compliance/internal/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -13,8 +13,8 @@ import (
 
 func TestDomain_Create(t *testing.T) {
 	ctx := testutil.TestContext()
-	db := testutil.TestDB(t, testutil.AutoRollback)
-	domain := users.NewDomain(db)
+	pool := testutil.TestPool(t, testutil.AutoRollback)
+	domain := users.NewDomain(pool)
 
 	ssoProvider, err := users.SSOProvider("google")
 	require.NoError(t, err)
@@ -35,7 +35,8 @@ func TestDomain_Create(t *testing.T) {
 	assert.Equal(t, "charlie-google-id", user.SsoSubject)
 
 	// Verify user is in organization
-	isMember, err := db.IsUserInOrganization(ctx, sqlc.IsUserInOrganizationParams{
+	q := sqlc.New(pool)
+	isMember, err := q.IsUserInOrganization(ctx, sqlc.IsUserInOrganizationParams{
 		UserID:         user.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 	})
@@ -43,7 +44,7 @@ func TestDomain_Create(t *testing.T) {
 	assert.True(t, isMember)
 
 	// Verify user has admin role
-	roles, err := db.ListUserRoles(ctx, sqlc.ListUserRolesParams{
+	roles, err := q.ListUserRoles(ctx, sqlc.ListUserRolesParams{
 		UserID:         user.ID,
 		OrganizationID: testutil.TestOrgAcme.ID,
 	})
@@ -96,8 +97,8 @@ func TestDomain_Create_Errors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := testutil.TestContext()
-			db := testutil.TestDB(t, testutil.AutoRollback)
-			domain := users.NewDomain(db)
+			pool := testutil.TestPool(t, testutil.AutoRollback)
+			domain := users.NewDomain(pool)
 
 			_, err := domain.Create(ctx, tt.params)
 			require.Error(t, err)

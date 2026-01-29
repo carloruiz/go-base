@@ -3,74 +3,37 @@ package database
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/database/sqlc"
 	"github.com/cockroachdb/errors"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
-type DB struct {
-	pool *pgxpool.Pool
-	*sqlc.Queries
-	inTx bool
+// Pool is the interface for database operations. Both *pgxpool.Pool and pgx.Tx
+// implement this interface, allowing domains to work with either a connection
+// pool (production) or a transaction (testing with auto-rollback).
+type Pool interface {
+	Exec(context.Context, string, ...interface{}) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...interface{}) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...interface{}) pgx.Row
+	Begin(context.Context) (pgx.Tx, error)
 }
 
-func NewDB(pool *pgxpool.Pool) *DB {
-	return &DB{
-		pool:    pool,
-		Queries: sqlc.New(pool),
-	}
+// WithTxer is implemented by sqlc-generated Queries types.
+type WithTxer[T any] interface {
+	WithTx(tx pgx.Tx) T
 }
 
-func (d *DB) WithTx(ctx context.Context, fn func(tx *DB) error) error {
-	if d.inTx {
-		return fn(d)
-	}
-
-	tx, err := d.pool.Begin(ctx)
+// WithTx executes fn within a database transaction.
+// The sqlc-generated Queries type is passed to fn with the transaction bound.
+func WithTx[Q WithTxer[Q]](ctx context.Context, pool Pool, q Q, fn func(q Q) error) error {
+	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return errors.Wrap(err, "failed to begin transaction")
+		return errors.Wrap(err, "begin transaction")
 	}
 	defer tx.Rollback(ctx)
 
-	txDB := &DB{
-		pool:    d.pool,
-		Queries: sqlc.New(tx),
-		inTx:    true,
-	}
-	if err := fn(txDB); err != nil {
+	if err := fn(q.WithTx(tx)); err != nil {
 		return errors.WithStack(err)
 	}
-	return errors.Wrap(tx.Commit(ctx), "failed to commit transaction")
-}
-
-// TxDB represents a database transaction that can be rolled back.
-type TxDB struct {
-	*DB
-	rollback func(ctx context.Context) error
-}
-
-// Rollback aborts the transaction, undoing all changes.
-func (t *TxDB) Rollback(ctx context.Context) error {
-	return t.rollback(ctx)
-}
-
-// BeginTx starts a new transaction and returns a TxDB.
-// Use TxDB.Rollback() to abort the transaction.
-// This is primarily useful for testing where you want to rollback after each test.
-func (d *DB) BeginTx(ctx context.Context) (*TxDB, error) {
-	if d.inTx {
-		return &TxDB{DB: d, rollback: func(ctx context.Context) error { return nil }}, nil
-	}
-
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to begin transaction")
-	}
-
-	txDB := &DB{
-		pool:    d.pool,
-		Queries: sqlc.New(tx),
-		inTx:    true,
-	}
-	return &TxDB{DB: txDB, rollback: tx.Rollback}, nil
+	return errors.Wrap(tx.Commit(ctx), "commit transaction")
 }

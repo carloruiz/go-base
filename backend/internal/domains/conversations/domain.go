@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/carloruiz/compliance/internal/database"
-	"github.com/carloruiz/compliance/internal/database/sqlc"
 	"github.com/carloruiz/compliance/internal/dbutil"
+	"github.com/carloruiz/compliance/internal/domains/conversations/sqlc"
 	"github.com/carloruiz/compliance/internal/embedding"
 	"github.com/carloruiz/compliance/internal/queue"
 	"github.com/cockroachdb/errors"
@@ -16,15 +16,17 @@ import (
 
 // Domain handles conversation business logic.
 type Domain struct {
-	db       *database.DB
+	pool     database.Pool
+	q        *sqlc.Queries
 	queue    *queue.Queue
 	embedder embedding.Embedder
 }
 
 // NewDomain creates a new conversation domain.
-func NewDomain(db *database.DB, q *queue.Queue, embedder embedding.Embedder) *Domain {
+func NewDomain(pool database.Pool, q *queue.Queue, embedder embedding.Embedder) *Domain {
 	return &Domain{
-		db:       db,
+		pool:     pool,
+		q:        sqlc.New(pool),
 		queue:    q,
 		embedder: embedder,
 	}
@@ -55,9 +57,9 @@ type CreateResult struct {
 func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult, error) {
 	var result CreateResult
 
-	err := d.db.WithTx(ctx, func(tx *database.DB) error {
+	err := database.WithTx(ctx, d.pool, d.q, func(q *sqlc.Queries) error {
 		var err error
-		result.Conversation, err = tx.CreateConversation(ctx, sqlc.CreateConversationParams{
+		result.Conversation, err = q.CreateConversation(ctx, sqlc.CreateConversationParams{
 			UserID:         params.UserID,
 			OrganizationID: params.OrganizationID,
 			Title:          generateTitle(params.Content),
@@ -66,7 +68,7 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult,
 			return errors.Wrap(err, "failed to create conversation")
 		}
 
-		result.Message, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
+		result.Message, err = q.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
 			ConversationID: result.Conversation.ID,
 			Content:        params.Content,
 			AiMessage:      false,
@@ -79,7 +81,7 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult,
 
 	if err := d.queue.Enqueue(ctx, &Task{
 		Embedder:       d.embedder,
-		DB:             d.db,
+		Q:              d.q,
 		MessageID:      result.Message.ID,
 		UserID:         params.UserID,
 		OrganizationID: params.OrganizationID,
@@ -94,7 +96,7 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult,
 // Get retrieves a conversation with all messages by ID, verifying ownership.
 // Returns dbutil.ErrNotFound if not found or not owned by the user/org.
 func (d *Domain) Get(ctx context.Context, id, userID, orgID uuid.UUID) (ConversationWithMessages, error) {
-	conv, err := d.db.GetConversation(ctx, sqlc.GetConversationParams{
+	conv, err := d.q.GetConversation(ctx, sqlc.GetConversationParams{
 		ID:             id,
 		UserID:         userID,
 		OrganizationID: orgID,
@@ -103,7 +105,7 @@ func (d *Domain) Get(ctx context.Context, id, userID, orgID uuid.UUID) (Conversa
 		return ConversationWithMessages{}, errors.WithStack(err)
 	}
 
-	msgs, err := d.db.ListConversationMessages(ctx, conv.ID)
+	msgs, err := d.q.ListConversationMessages(ctx, conv.ID)
 	if err != nil {
 		return ConversationWithMessages{}, err
 	}
@@ -116,7 +118,7 @@ func (d *Domain) Get(ctx context.Context, id, userID, orgID uuid.UUID) (Conversa
 
 // List retrieves all conversations for a user in an organization.
 func (d *Domain) List(ctx context.Context, userID, orgID uuid.UUID) ([]sqlc.Conversation, error) {
-	return d.db.ListConversationsForUser(ctx, sqlc.ListConversationsForUserParams{
+	return d.q.ListConversationsForUser(ctx, sqlc.ListConversationsForUserParams{
 		UserID:         userID,
 		OrganizationID: orgID,
 	})
@@ -137,13 +139,13 @@ type SendMessageParams struct {
 func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sqlc.ConversationMessage, error) {
 	var msg sqlc.ConversationMessage
 
-	err := d.db.WithTx(ctx, func(tx *database.DB) error {
-		if err := validateConversationOwnership(ctx, tx, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
+	err := database.WithTx(ctx, d.pool, d.q, func(q *sqlc.Queries) error {
+		if err := validateConversationOwnership(ctx, q, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
 			return err
 		}
 
 		var err error
-		msg, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
+		msg, err = q.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
 			ConversationID: params.ConversationID,
 			Content:        params.Content,
 			AiMessage:      params.AiMessage,
@@ -152,7 +154,7 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 			return errors.Wrap(err, "error creating conversation message")
 		}
 
-		return tx.TouchConversation(ctx, params.ConversationID)
+		return q.TouchConversation(ctx, params.ConversationID)
 	})
 	if err != nil {
 		return msg, err
@@ -160,7 +162,7 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 
 	if err := d.queue.Enqueue(ctx, &Task{
 		Embedder:       d.embedder,
-		DB:             d.db,
+		Q:              d.q,
 		MessageID:      msg.ID,
 		UserID:         params.UserID,
 		OrganizationID: params.OrganizationID,
@@ -175,12 +177,12 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 // DeleteConversation deletes a conversation, verifying ownership.
 // Returns dbutil.ErrNotFound if not found, ErrNotAllowed if not owned by user.
 func (d *Domain) DeleteConversation(ctx context.Context, id, userID, orgID uuid.UUID) error {
-	return d.db.WithTx(ctx, func(tx *database.DB) error {
-		if err := validateConversationOwnership(ctx, tx, id, userID, orgID); err != nil {
+	return database.WithTx(ctx, d.pool, d.q, func(q *sqlc.Queries) error {
+		if err := validateConversationOwnership(ctx, q, id, userID, orgID); err != nil {
 			return err
 		}
 
-		if err := tx.DeleteConversation(ctx, id); err != nil {
+		if err := q.DeleteConversation(ctx, id); err != nil {
 			return errors.Wrap(err, "error deleting conversation")
 		}
 
@@ -200,12 +202,12 @@ type DeleteMessageParams struct {
 // Returns dbutil.ErrNotFound if conversation not found, ErrNotAllowed if not owned.
 // Returns dbutil.ErrNotFound if message not found or doesn't belong to conversation.
 func (d *Domain) DeleteMessage(ctx context.Context, params DeleteMessageParams) error {
-	return d.db.WithTx(ctx, func(tx *database.DB) error {
-		if err := validateConversationOwnership(ctx, tx, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
+	return database.WithTx(ctx, d.pool, d.q, func(q *sqlc.Queries) error {
+		if err := validateConversationOwnership(ctx, q, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
 			return err
 		}
 
-		msg, err := tx.GetConversationMessage(ctx, params.MessageID)
+		msg, err := q.GetConversationMessage(ctx, params.MessageID)
 		if err != nil {
 			return errors.Wrap(err, "error getting message")
 		}
@@ -214,7 +216,7 @@ func (d *Domain) DeleteMessage(ctx context.Context, params DeleteMessageParams) 
 			return dbutil.ErrNotAllowed
 		}
 
-		err = tx.DeleteConversationMessage(ctx, params.MessageID)
+		err = q.DeleteConversationMessage(ctx, params.MessageID)
 		if err != nil {
 			return errors.Wrap(err, "error deleting message")
 		}
@@ -233,8 +235,8 @@ func generateTitle(content string) string {
 }
 
 // validateConversationOwnership checks if a conversation exists and belongs to the user/org.
-func validateConversationOwnership(ctx context.Context, db *database.DB, id, userID, orgID uuid.UUID) error {
-	conv, err := db.GetConversationByID(ctx, id)
+func validateConversationOwnership(ctx context.Context, q *sqlc.Queries, id, userID, orgID uuid.UUID) error {
+	conv, err := q.GetConversationByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errors.WithStack(dbutil.ErrNotFound)

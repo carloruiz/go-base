@@ -9,7 +9,6 @@ import (
 	"github.com/carloruiz/compliance/internal/api"
 	"github.com/carloruiz/compliance/internal/config"
 	"github.com/carloruiz/compliance/internal/domains/conversations"
-	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/embedding"
 	"github.com/carloruiz/compliance/internal/gen"
 	"github.com/carloruiz/compliance/internal/logging"
@@ -22,15 +21,12 @@ import (
 type Server struct {
 	httpServer *http.Server
 	pool       *pgxpool.Pool
-	db         *database.DB
 	queue      *queue.Queue
 	embedder   embedding.Embedder
 }
 
 // New creates a new server instance.
 func New(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) (*Server, error) {
-	db := database.NewDB(pool)
-
 	// Initialize and start task queue (workers = GOMAXPROCS * workers_per_core)
 	workers := runtime.GOMAXPROCS(0) * cfg.Queue.WorkersPerCore
 	taskQueue := queue.New(cfg.Queue.BufferSize, workers, cfg.Queue.EnqueueTimeout)
@@ -49,7 +45,7 @@ func New(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) (*Server, e
 	}
 
 	// Create domains
-	conversationsDomain := conversations.NewDomain(db, taskQueue, embedder)
+	conversationsDomain := conversations.NewDomain(pool, taskQueue, embedder)
 
 	handler := api.NewHandler(conversationsDomain)
 	securityHandler := NewSecurityHandler([]byte(cfg.JWTSecret))
@@ -67,7 +63,6 @@ func New(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) (*Server, e
 	return &Server{
 		httpServer: httpServer,
 		pool:       pool,
-		db:         db,
 		queue:      taskQueue,
 		embedder:   embedder,
 	}, nil

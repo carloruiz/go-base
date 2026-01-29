@@ -1,10 +1,183 @@
 # Claude Instructions for Compliance Backend
 
+## Domains
+
+Domains are the core organizational unit for business logic. Each domain:
+
+- **Owns its data exclusively** - only the domain can read/write its tables
+- **Encapsulates business logic** - validation, ownership checks, derived fields, multi-step operations
+- **Exposes a clean interface** - other domains and handlers interact through domain methods, not raw queries
+- **Removes complexity from handlers** - API handlers become thin wrappers that delegate to domains
+
+### File Structure
+
+```
+internal/domains/<domain>/
+├── domain.go           # Domain struct, constructor, public methods
+├── domain_test.go      # Tests
+├── queries.sql         # sqlc query definitions
+├── sqlc/               # Generated sqlc code (do not edit)
+│   ├── db.go
+│   ├── models.go
+│   └── queries.sql.go
+└── <other>.go          # Additional types, helpers (e.g., role.go, task.go)
+```
+
+### Domain Structure
+
+Each domain has a `Pool` for transactions and a `*sqlc.Queries` for database operations:
+
+```go
+package conversations
+
+import (
+    "github.com/carloruiz/compliance/internal/database"
+    "github.com/carloruiz/compliance/internal/domains/conversations/sqlc"
+)
+
+type Domain struct {
+    pool     database.Pool
+    q        *sqlc.Queries
+    queue    *queue.Queue      // optional: background jobs
+    embedder embedding.Embedder // optional: external services
+}
+
+func NewDomain(pool database.Pool, q *queue.Queue, embedder embedding.Embedder) *Domain {
+    return &Domain{
+        pool:     pool,
+        q:        sqlc.New(pool),
+        queue:    q,
+        embedder: embedder,
+    }
+}
+```
+
+### Non-Transactional Operations
+
+For simple queries, use `d.q` directly:
+
+```go
+func (d *Domain) List(ctx context.Context, userID, orgID uuid.UUID) ([]sqlc.Conversation, error) {
+    return d.q.ListConversationsForUser(ctx, sqlc.ListConversationsForUserParams{
+        UserID:         userID,
+        OrganizationID: orgID,
+    })
+}
+
+func (d *Domain) Get(ctx context.Context, id, userID, orgID uuid.UUID) (sqlc.Conversation, error) {
+    return d.q.GetConversation(ctx, sqlc.GetConversationParams{
+        ID:             id,
+        UserID:         userID,
+        OrganizationID: orgID,
+    })
+}
+```
+
+### Transactional Operations
+
+For multi-query operations, use `database.WithTx`. The generic function takes your queries object and provides a transaction-bound version to the callback:
+
+```go
+func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult, error) {
+    var result CreateResult
+
+    err := database.WithTx(ctx, d.pool, d.q, func(q *sqlc.Queries) error {
+        var err error
+        result.Conversation, err = q.CreateConversation(ctx, sqlc.CreateConversationParams{
+            UserID:         params.UserID,
+            OrganizationID: params.OrganizationID,
+            Title:          generateTitle(params.Content),
+        })
+        if err != nil {
+            return errors.Wrap(err, "failed to create conversation")
+        }
+
+        result.Message, err = q.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
+            ConversationID: result.Conversation.ID,
+            Content:        params.Content,
+            AiMessage:      false,
+        })
+        return errors.Wrap(err, "failed to create message")
+    })
+    if err != nil {
+        return result, err
+    }
+
+    // Non-DB orchestration after transaction commits
+    if err := d.queue.Enqueue(ctx, &Task{...}); err != nil {
+        return result, errors.Wrap(err, "failed to enqueue")
+    }
+
+    return result, nil
+}
+```
+
+### Helper Functions
+
+Use unexported helpers for reusable logic within the domain:
+
+```go
+func validateConversationOwnership(ctx context.Context, q *sqlc.Queries, id, userID, orgID uuid.UUID) error {
+    conv, err := q.GetConversationByID(ctx, id)
+    if err != nil {
+        if errors.Is(err, pgx.ErrNoRows) {
+            return errors.WithStack(dbutil.ErrNotFound)
+        }
+        return errors.WithStack(err)
+    }
+    if conv.UserID != userID || conv.OrganizationID != orgID {
+        return errors.WithStack(dbutil.ErrNotAllowed)
+    }
+    return nil
+}
+```
+
+### Cross-Domain Access
+
+Domains should not directly access another domain's tables. Instead:
+
+1. Call the other domain's public methods
+2. Pass domain instances via dependency injection
+
+```go
+// In server setup
+usersDomain := users.NewDomain(pool)
+conversationsDomain := conversations.NewDomain(pool, queue, embedder)
+
+// Handler receives both domains
+handler := api.NewHandler(usersDomain, conversationsDomain)
+```
+
+### Closed Enum Pattern
+
+For fields with a fixed set of values, use unexported types with exported constants:
+
+```go
+// unexported type
+type ssoProvider string
+
+// exported constants
+const (
+    SSOProviderGoogle ssoProvider = "google"
+    SSOProviderOkta   ssoProvider = "okta"
+)
+
+// constructor validates input
+func SSOProvider(s string) (ssoProvider, error) {
+    switch ssoProvider(s) {
+    case SSOProviderGoogle, SSOProviderOkta:
+        return ssoProvider(s), nil
+    default:
+        return "", fmt.Errorf("invalid SSO provider: %s", s)
+    }
+}
+```
+
+See `internal/domains/users/sso_provider.go` and `internal/domains/users/role.go`.
+
 ## Database
 
 ### Adding a New Table
-
-Follow these three steps:
 
 #### Step 1: Create Migration
 
@@ -38,10 +211,10 @@ Migrations run automatically on server startup via `database.Migrate()`.
 
 #### Step 2: Create sqlc Queries
 
-Add queries to `db/queries/<table>.sql`, then run `make generate`:
+Add queries to `internal/domains/<domain>/queries.sql`:
 
 ```sql
--- db/queries/conversations.sql
+-- internal/domains/conversations/queries.sql
 
 -- name: CreateConversation :one
 INSERT INTO conversations (user_id, organization_id, title)
@@ -63,8 +236,23 @@ ORDER BY updated_at DESC;
 DELETE FROM conversations WHERE id = $1;
 ```
 
+Add the domain to `db/sqlc.yaml`:
+
+```yaml
+  - engine: "postgresql"
+    queries: "../internal/domains/conversations/queries.sql"
+    schema: "migrations"
+    gen:
+      go:
+        package: "sqlc"
+        out: "../internal/domains/conversations/sqlc"
+        <<: *go-settings
+```
+
+Run code generation:
+
 ```bash
-make generate  # generates Go code in internal/database/sqlc/
+make generate  # generates Go code in internal/domains/<domain>/sqlc/
 ```
 
 **Critical rules:**
@@ -78,128 +266,9 @@ make generate  # generates Go code in internal/database/sqlc/
   WHERE uo.organization_id = $1;
   ```
 
-sqlc config is in `db/sqlc.yaml`. UUIDs use `github.com/google/uuid.UUID`.
-
 #### Step 3: Create Domain
 
-Create a domain in `internal/domains/<domain>/domain.go` for business logic:
-- Multi-query transactions
-- Business logic (ownership checks, derived fields)
-- Non-DB orchestration (queue, external APIs)
-- Custom error types
-
-**Domain uses `*database.DB` directly** - no separate Repo layer. Use unexported helper functions for reusable DB logic.
-
-**Example** (see `internal/domains/conversations/domain.go`):
-
-```go
-package conversations
-
-// Domain handles conversation business logic.
-type Domain struct {
-    db       *database.DB
-    queue    *queue.Queue
-    embedder embedding.Embedder
-}
-
-func NewDomain(db *database.DB, q *queue.Queue, embedder embedding.Embedder) *Domain {
-    return &Domain{db: db, queue: q, embedder: embedder}
-}
-
-// Create creates a conversation with first message in a transaction.
-func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult, error) {
-    var result CreateResult
-
-    err := d.db.WithTx(ctx, func(tx *database.DB) error {
-        var err error
-        result.Conversation, err = tx.CreateConversation(ctx, sqlc.CreateConversationParams{...})
-        if err != nil {
-            return errors.Wrap(err, "failed to create conversation")
-        }
-
-        result.Message, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{...})
-        return errors.Wrap(err, "failed to create message")
-    })
-
-    // Non-DB orchestration after transaction commits
-    if err := d.queue.Enqueue(ctx, &Task{...}); err != nil {
-        return result, errors.Wrap(err, "failed to enqueue")
-    }
-
-    return result, nil
-}
-
-// Simple operations use sqlc directly
-func (d *Domain) List(ctx context.Context, userID, orgID uuid.UUID) ([]sqlc.Conversation, error) {
-    return d.db.ListConversationsForUser(ctx, sqlc.ListConversationsForUserParams{...})
-}
-
-// Reusable DB logic as unexported helpers
-func validateConversationOwnership(ctx context.Context, db *database.DB, id, userID, orgID uuid.UUID) error {
-    conv, err := db.GetConversationByID(ctx, id)
-    if err != nil {
-        if errors.Is(err, pgx.ErrNoRows) {
-            return errors.WithStack(dbutil.ErrNotFound)
-        }
-        return errors.WithStack(err)
-    }
-    if conv.UserID != userID || conv.OrganizationID != orgID {
-        return errors.WithStack(dbutil.ErrNotAllowed)
-    }
-    return nil
-}
-```
-
-### Transaction Handling
-
-Use `db.WithTx` to wrap multiple queries in a transaction:
-
-```go
-func (d *Domain) Create(ctx context.Context, params CreateParams) (sqlc.User, error) {
-    var user sqlc.User
-    err := d.db.WithTx(ctx, func(tx *database.DB) error {
-        // use tx, not d.db, inside this function
-        user, err = tx.CreateUser(ctx, ...)
-        return err
-    })
-    return user, err
-}
-```
-
-`WithTx` is idempotent - if already in a transaction, it reuses it.
-
-### Closed Enum Pattern
-
-For fields with a fixed set of values, use unexported types with exported constants:
-
-```go
-// unexported type
-type ssoProvider string
-
-// exported constants
-const (
-    SSOProviderGoogle ssoProvider = "google"
-    SSOProviderOkta   ssoProvider = "okta"
-)
-
-// constructor validates input
-func SSOProvider(s string) (ssoProvider, error) {
-    switch ssoProvider(s) {
-    case SSOProviderGoogle, SSOProviderOkta:
-        return ssoProvider(s), nil
-    default:
-        return "", fmt.Errorf("invalid SSO provider: %s", s)
-    }
-}
-```
-
-See `internal/database/repo/sso_provider.go` and `internal/database/repo/role.go`.
-
-### Domain Tests
-
-Create tests in `internal/domains/<domain>/domain_test.go`. Use the hybrid approach: separate functions for success cases, table-driven for error cases.
-
-See `internal/domains/users/domain_test.go` for an example.
+Create `internal/domains/<domain>/domain.go` following the patterns in the Domains section above.
 
 ### Code Generation
 
@@ -419,12 +488,13 @@ make test  # Cleans test DB and runs all tests
 
 ### Test Database Setup
 
-Use `testutil.TestDB` to get a database connection for tests:
+Use `testutil.TestPool` to get a database connection for tests:
 
 ```go
 func TestSomething(t *testing.T) {
     ctx := testutil.TestContext()
-    db := testutil.TestDB(t, testutil.AutoRollback)
+    pool := testutil.TestPool(t, testutil.AutoRollback)
+    domain := conversations.NewDomain(pool, testutil.TestQueue(), testutil.TestEmbedder())
 
     // test code...
 }
@@ -432,7 +502,7 @@ func TestSomething(t *testing.T) {
 
 **Transaction modes:**
 - `testutil.AutoRollback` - Wraps test in a transaction that rolls back on cleanup (isolated, recommended)
-- `testutil.NoTx` - Uses shared connection directly (changes persist, use sparingly)
+- `testutil.NoTx` - Uses shared pool directly (changes persist, use sparingly)
 
 ### Test Structure: Hybrid Approach
 
@@ -454,13 +524,13 @@ Use a **hybrid approach**: for some tests use separate functions, for others use
 // Success case - separate function with detailed assertions
 func TestDomain_Create(t *testing.T) {
     ctx := testutil.TestContext()
-    db := testutil.TestDB(t, testutil.AutoRollback)
-    domain := users.NewDomain(db)
+    pool := testutil.TestPool(t, testutil.AutoRollback)
+    domain := users.NewDomain(pool)
 
     user, err := domain.Create(ctx, users.CreateParams{
         Email:          "charlie@acme.test",
         Name:           "Charlie",
-        SSOProvider:    users.SSOProviderGoogle,  // Use constants, not constructors
+        SSOProvider:    users.SSOProviderGoogle,
         SSOSubject:     "charlie-google-id",
         OrganizationID: testutil.TestOrgAcme.ID,
     })
@@ -469,8 +539,12 @@ func TestDomain_Create(t *testing.T) {
     assert.NotEqual(t, uuid.Nil, user.ID)
     assert.Equal(t, "charlie@acme.test", user.Email)
 
-    // Verify side effects (org membership, roles, etc.)
-    isMember, err := db.IsUserInOrganization(ctx, ...)
+    // Verify side effects using domain's sqlc queries
+    q := sqlc.New(pool)
+    isMember, err := q.IsUserInOrganization(ctx, sqlc.IsUserInOrganizationParams{
+        UserID:         user.ID,
+        OrganizationID: testutil.TestOrgAcme.ID,
+    })
     require.NoError(t, err)
     assert.True(t, isMember)
 }
@@ -480,7 +554,7 @@ func TestDomain_Create_Errors(t *testing.T) {
     tests := []struct {
         name    string
         params  users.CreateParams
-        wantErr string  // Validate error contains expected message
+        wantErr string
     }{
         {
             name: "duplicate email",
@@ -493,25 +567,14 @@ func TestDomain_Create_Errors(t *testing.T) {
             },
             wantErr: "users_email_key",
         },
-        {
-            name: "duplicate SSO subject",
-            params: users.CreateParams{
-                Email:          "different@acme.test",
-                Name:           "Different User",
-                SSOProvider:    users.SSOProviderGoogle,
-                SSOSubject:     "andrew-google-id",  // Already exists
-                OrganizationID: testutil.TestOrgAcme.ID,
-            },
-            wantErr: "users_sso_provider_sso_subject_key",
-        },
         // ... more error cases
     }
 
     for _, tt := range tests {
         t.Run(tt.name, func(t *testing.T) {
             ctx := testutil.TestContext()
-            db := testutil.TestDB(t, testutil.AutoRollback)  // Each subtest gets own transaction
-            domain := users.NewDomain(db)
+            pool := testutil.TestPool(t, testutil.AutoRollback)
+            domain := users.NewDomain(pool)
 
             _, err := domain.Create(ctx, tt.params)
             require.Error(t, err)
@@ -522,8 +585,8 @@ func TestDomain_Create_Errors(t *testing.T) {
 ```
 
 **Key points:**
-- Each `t.Run` subtest gets its own `TestDB` call for isolation
-- Use exported constants (`repo.SSOProviderGoogle`) instead of constructors in tests
+- Each `t.Run` subtest gets its own `TestPool` call for isolation
+- Use exported constants (`users.SSOProviderGoogle`) instead of constructors in tests
 - Validate error messages contain expected constraint names or error types
 - Test fixtures (e.g., `testutil.TestUserAndrew`) are seeded once and available in all tests
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/carloruiz/compliance/internal/database"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -14,7 +15,6 @@ const (
 )
 
 var (
-	sharedDB   *database.DB
 	sharedPool *pgxpool.Pool
 	setupOnce  sync.Once
 	setupErr   error
@@ -47,8 +47,6 @@ func initSharedDB() {
 		setupErr = err
 		return
 	}
-
-	sharedDB = database.NewDB(pool)
 
 	// Seed fixtures once
 	seedFixtures(ctx, pool)
@@ -108,13 +106,14 @@ func seedFixtures(ctx context.Context, pool *pgxpool.Pool) {
 	`, TestUserAndrewID, TestOrgAcmeID, TestUserBeckyID, TestOrgFoobarID)
 }
 
-// TestDB returns a database connection for testing.
+// TestPool returns a database pool for testing.
 // The mode parameter controls transaction behavior:
 //   - AutoRollback: wraps in a transaction that rolls back on test cleanup (isolated)
-//   - NoTx: uses the shared connection directly (changes persist)
+//   - NoTx: uses the shared pool directly (changes persist)
 //
-// The shared connection and fixtures are initialized once (singleton pattern).
-func TestDB(t *testing.T, mode TxMode) *database.DB {
+// The shared pool and fixtures are initialized once (singleton pattern).
+// When using AutoRollback, returns a pgx.Tx which implements database.Pool.
+func TestPool(t *testing.T, mode TxMode) database.Pool {
 	t.Helper()
 
 	setupOnce.Do(initSharedDB)
@@ -124,25 +123,28 @@ func TestDB(t *testing.T, mode TxMode) *database.DB {
 	}
 
 	if mode == NoTx {
-		return sharedDB
+		return sharedPool
 	}
 
 	ctx := context.Background()
 
 	// Start a transaction for this test
-	txDB, err := sharedDB.BeginTx(ctx)
+	tx, err := sharedPool.Begin(ctx)
 	if err != nil {
 		t.Fatalf("failed to begin transaction: %v", err)
 	}
 
 	t.Cleanup(func() {
-		txDB.Rollback(ctx)
+		tx.Rollback(ctx)
 	})
 
-	return txDB.DB
+	return tx
 }
 
 // TestContext returns a context suitable for testing.
 func TestContext() context.Context {
 	return context.Background()
 }
+
+// TestTx is a convenience type alias for pgx.Tx used in tests.
+type TestTx = pgx.Tx

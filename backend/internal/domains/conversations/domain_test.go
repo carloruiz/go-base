@@ -13,10 +13,10 @@ import (
 )
 
 func testDomain(t *testing.T) *conversations.Domain {
-	db := testutil.TestDB(t, testutil.AutoRollback)
+	pool := testutil.TestPool(t, testutil.AutoRollback)
 	queue := testutil.TestQueue()
 	embedder := testutil.TestEmbedder()
-	return conversations.NewDomain(db, queue, embedder)
+	return conversations.NewDomain(pool, queue, embedder)
 }
 
 func TestDomain_Create(t *testing.T) {

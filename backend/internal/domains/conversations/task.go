@@ -3,8 +3,7 @@ package conversations
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/database"
-	"github.com/carloruiz/compliance/internal/database/sqlc"
+	"github.com/carloruiz/compliance/internal/domains/conversations/sqlc"
 	"github.com/carloruiz/compliance/internal/embedding"
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
@@ -13,7 +12,7 @@ import (
 // Task generates and stores an embedding for a message.
 type Task struct {
 	Embedder       embedding.Embedder
-	DB             *database.DB
+	Q              *sqlc.Queries
 	MessageID      uuid.UUID
 	UserID         uuid.UUID
 	OrganizationID uuid.UUID
@@ -32,7 +31,7 @@ func (t *Task) Execute(ctx context.Context) error {
 		return errors.Wrap(err, "failed to generate embedding")
 	}
 
-	err = t.DB.UpsertConversationMessageVector(ctx, sqlc.UpsertConversationMessageVectorParams{
+	err = t.Q.UpsertConversationMessageVector(ctx, sqlc.UpsertConversationMessageVectorParams{
 		MessageID:      t.MessageID,
 		UserID:         t.UserID,
 		OrganizationID: t.OrganizationID,
