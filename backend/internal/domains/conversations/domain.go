@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"strings"
 
 	"github.com/carloruiz/compliance/internal/database"
 	"github.com/carloruiz/compliance/internal/database/sqlc"
@@ -10,6 +11,7 @@ import (
 	"github.com/carloruiz/compliance/internal/queue"
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Domain handles conversation business logic.
@@ -52,14 +54,29 @@ type CreateResult struct {
 // Enqueues embedding generation for the first message after the transaction commits.
 func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult, error) {
 	var result CreateResult
-	var err error
 
-	result.Conversation, result.Message, err = Repo.CreateConversation(ctx, d.db, params.UserID, params.OrganizationID, params.Content)
+	err := d.db.WithTx(ctx, func(tx *database.DB) error {
+		var err error
+		result.Conversation, err = tx.CreateConversation(ctx, sqlc.CreateConversationParams{
+			UserID:         params.UserID,
+			OrganizationID: params.OrganizationID,
+			Title:          generateTitle(params.Content),
+		})
+		if err != nil {
+			return errors.Wrap(err, "failed to create conversation")
+		}
+
+		result.Message, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
+			ConversationID: result.Conversation.ID,
+			Content:        params.Content,
+			AiMessage:      false,
+		})
+		return errors.Wrap(err, "failed to create message")
+	})
 	if err != nil {
 		return result, err
 	}
 
-	// Enqueue AFTER transaction commits - d.db is pool, not tx
 	if err := d.queue.Enqueue(ctx, &Task{
 		Embedder:       d.embedder,
 		DB:             d.db,
@@ -86,7 +103,6 @@ func (d *Domain) Get(ctx context.Context, id, userID, orgID uuid.UUID) (Conversa
 		return ConversationWithMessages{}, errors.WithStack(err)
 	}
 
-	// TODO: add single query to get conversation and messages.
 	msgs, err := d.db.ListConversationMessages(ctx, conv.ID)
 	if err != nil {
 		return ConversationWithMessages{}, err
@@ -122,7 +138,7 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 	var msg sqlc.ConversationMessage
 
 	err := d.db.WithTx(ctx, func(tx *database.DB) error {
-		if err := Repo.ValidateConversationOwnership(ctx, tx, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
+		if err := validateConversationOwnership(ctx, tx, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
 			return err
 		}
 
@@ -158,10 +174,9 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 
 // DeleteConversation deletes a conversation, verifying ownership.
 // Returns dbutil.ErrNotFound if not found, ErrNotAllowed if not owned by user.
-// TODO: just mark it as deleted instead of deleting it?
 func (d *Domain) DeleteConversation(ctx context.Context, id, userID, orgID uuid.UUID) error {
 	return d.db.WithTx(ctx, func(tx *database.DB) error {
-		if err := Repo.ValidateConversationOwnership(ctx, tx, id, userID, orgID); err != nil {
+		if err := validateConversationOwnership(ctx, tx, id, userID, orgID); err != nil {
 			return err
 		}
 
@@ -184,14 +199,12 @@ type DeleteMessageParams struct {
 // DeleteMessage deletes a message from a conversation, verifying ownership.
 // Returns dbutil.ErrNotFound if conversation not found, ErrNotAllowed if not owned.
 // Returns dbutil.ErrNotFound if message not found or doesn't belong to conversation.
-// TODO: just mark it as deleted instead of deleting it.
 func (d *Domain) DeleteMessage(ctx context.Context, params DeleteMessageParams) error {
 	return d.db.WithTx(ctx, func(tx *database.DB) error {
-		if err := Repo.ValidateConversationOwnership(ctx, tx, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
+		if err := validateConversationOwnership(ctx, tx, params.ConversationID, params.UserID, params.OrganizationID); err != nil {
 			return err
 		}
 
-		// Verify message belongs to conversation
 		msg, err := tx.GetConversationMessage(ctx, params.MessageID)
 		if err != nil {
 			return errors.Wrap(err, "error getting message")
@@ -208,4 +221,30 @@ func (d *Domain) DeleteMessage(ctx context.Context, params DeleteMessageParams) 
 
 		return nil
 	})
+}
+
+// generateTitle creates a title from the first 10 words of the content.
+func generateTitle(content string) string {
+	words := strings.Fields(content)
+	if len(words) > 10 {
+		return strings.Join(words[:10], " ") + "..."
+	}
+	return strings.Join(words, " ")
+}
+
+// validateConversationOwnership checks if a conversation exists and belongs to the user/org.
+func validateConversationOwnership(ctx context.Context, db *database.DB, id, userID, orgID uuid.UUID) error {
+	conv, err := db.GetConversationByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errors.WithStack(dbutil.ErrNotFound)
+		}
+		return errors.WithStack(err)
+	}
+
+	if conv.UserID != userID || conv.OrganizationID != orgID {
+		return errors.WithStack(dbutil.ErrNotAllowed)
+	}
+
+	return nil
 }

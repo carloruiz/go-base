@@ -11,14 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCreateUser(t *testing.T) {
+func TestDomain_Create(t *testing.T) {
 	ctx := testutil.TestContext()
 	db := testutil.TestDB(t, testutil.AutoRollback)
+	domain := users.NewDomain(db)
 
 	ssoProvider, err := users.SSOProvider("google")
 	require.NoError(t, err)
 
-	user, err := users.Repo.CreateUser(ctx, db, users.CreateUserParams{
+	user, err := domain.Create(ctx, users.CreateParams{
 		Email:          "charlie@acme.test",
 		Name:           "Charlie",
 		SSOProvider:    ssoProvider,
@@ -51,15 +52,15 @@ func TestCreateUser(t *testing.T) {
 	assert.Equal(t, "admin", roles[0].Role)
 }
 
-func TestCreateUser_Errors(t *testing.T) {
+func TestDomain_Create_Errors(t *testing.T) {
 	tests := []struct {
 		name    string
-		params  users.CreateUserParams
+		params  users.CreateParams
 		wantErr string
 	}{
 		{
 			name: "duplicate email",
-			params: users.CreateUserParams{
+			params: users.CreateParams{
 				Email:          "andrew@acme.test", // TestUserAndrew already exists
 				Name:           "Andrew Duplicate",
 				SSOProvider:    users.SSOProviderGoogle,
@@ -70,7 +71,7 @@ func TestCreateUser_Errors(t *testing.T) {
 		},
 		{
 			name: "duplicate SSO subject",
-			params: users.CreateUserParams{
+			params: users.CreateParams{
 				Email:          "different@acme.test",
 				Name:           "Different User",
 				SSOProvider:    users.SSOProviderGoogle,
@@ -81,7 +82,7 @@ func TestCreateUser_Errors(t *testing.T) {
 		},
 		{
 			name: "non-existent organization",
-			params: users.CreateUserParams{
+			params: users.CreateParams{
 				Email:          "orphan@nowhere.test",
 				Name:           "Orphan User",
 				SSOProvider:    users.SSOProviderGoogle,
@@ -96,8 +97,9 @@ func TestCreateUser_Errors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := testutil.TestContext()
 			db := testutil.TestDB(t, testutil.AutoRollback)
+			domain := users.NewDomain(db)
 
-			_, err := users.Repo.CreateUser(ctx, db, tt.params)
+			_, err := domain.Create(ctx, tt.params)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
 		})

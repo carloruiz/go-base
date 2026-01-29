@@ -80,53 +80,73 @@ make generate  # generates Go code in internal/database/sqlc/
 
 sqlc config is in `db/sqlc.yaml`. UUIDs use `github.com/google/uuid.UUID`.
 
-#### Step 3: Create Repo (if needed)
+#### Step 3: Create Domain
 
-Create a repo in `internal/domains/<domain>/repo.go` when you need:
+Create a domain in `internal/domains/<domain>/domain.go` for business logic:
 - Multi-query transactions
 - Business logic (ownership checks, derived fields)
+- Non-DB orchestration (queue, external APIs)
 - Custom error types
-- Validated enum types
 
-**Example** (see `internal/domains/conversations/repo.go`):
+**Domain uses `*database.DB` directly** - no separate Repo layer. Use unexported helper functions for reusable DB logic.
+
+**Example** (see `internal/domains/conversations/domain.go`):
 
 ```go
 package conversations
 
-import "github.com/cockroachdb/errors"
+// Domain handles conversation business logic.
+type Domain struct {
+    db       *database.DB
+    queue    *queue.Queue
+    embedder embedding.Embedder
+}
 
-// repo provides database operations for conversations.
-type repo struct{}
+func NewDomain(db *database.DB, q *queue.Queue, embedder embedding.Embedder) *Domain {
+    return &Domain{db: db, queue: q, embedder: embedder}
+}
 
-// Repo is the singleton instance for conversation repository operations.
-var Repo repo
+// Create creates a conversation with first message in a transaction.
+func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult, error) {
+    var result CreateResult
 
-// CreateConversation creates conversation + first message in a transaction.
-// Title is auto-generated from first 10 words of content.
-func (repo) CreateConversation(ctx context.Context, db *database.DB, userID, orgID uuid.UUID, content string) (sqlc.Conversation, sqlc.ConversationMessage, error) {
-    var conv sqlc.Conversation
-    var msg sqlc.ConversationMessage
-
-    err := db.WithTx(ctx, func(tx *database.DB) error {
+    err := d.db.WithTx(ctx, func(tx *database.DB) error {
         var err error
-        conv, err = tx.CreateConversation(ctx, sqlc.CreateConversationParams{
-            UserID:         userID,
-            OrganizationID: orgID,
-            Title:          generateTitle(content),
-        })
+        result.Conversation, err = tx.CreateConversation(ctx, sqlc.CreateConversationParams{...})
         if err != nil {
             return errors.Wrap(err, "failed to create conversation")
         }
 
-        msg, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
-            ConversationID: conv.ID,
-            Content:        content,
-            AiMessage:      false,
-        })
+        result.Message, err = tx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{...})
         return errors.Wrap(err, "failed to create message")
     })
 
-    return conv, msg, err
+    // Non-DB orchestration after transaction commits
+    if err := d.queue.Enqueue(ctx, &Task{...}); err != nil {
+        return result, errors.Wrap(err, "failed to enqueue")
+    }
+
+    return result, nil
+}
+
+// Simple operations use sqlc directly
+func (d *Domain) List(ctx context.Context, userID, orgID uuid.UUID) ([]sqlc.Conversation, error) {
+    return d.db.ListConversationsForUser(ctx, sqlc.ListConversationsForUserParams{...})
+}
+
+// Reusable DB logic as unexported helpers
+func validateConversationOwnership(ctx context.Context, db *database.DB, id, userID, orgID uuid.UUID) error {
+    conv, err := db.GetConversationByID(ctx, id)
+    if err != nil {
+        if errors.Is(err, pgx.ErrNoRows) {
+            return errors.WithStack(dbutil.ErrNotFound)
+        }
+        return errors.WithStack(err)
+    }
+    if conv.UserID != userID || conv.OrganizationID != orgID {
+        return errors.WithStack(dbutil.ErrNotAllowed)
+    }
+    return nil
 }
 ```
 
@@ -135,10 +155,10 @@ func (repo) CreateConversation(ctx context.Context, db *database.DB, userID, org
 Use `db.WithTx` to wrap multiple queries in a transaction:
 
 ```go
-func CreateUser(ctx context.Context, db *database.DB, params CreateUserParams) (sqlc.User, error) {
+func (d *Domain) Create(ctx context.Context, params CreateParams) (sqlc.User, error) {
     var user sqlc.User
-    err := db.WithTx(ctx, func(tx *database.DB) error {
-        // use tx, not db, inside this function
+    err := d.db.WithTx(ctx, func(tx *database.DB) error {
+        // use tx, not d.db, inside this function
         user, err = tx.CreateUser(ctx, ...)
         return err
     })
@@ -175,11 +195,11 @@ func SSOProvider(s string) (ssoProvider, error) {
 
 See `internal/database/repo/sso_provider.go` and `internal/database/repo/role.go`.
 
-### Repo Tests
+### Domain Tests
 
-Create tests in `internal/database/repo/<table>_test.go`. Use the hybrid approach: separate functions for success cases, table-driven for error cases.
+Create tests in `internal/domains/<domain>/domain_test.go`. Use the hybrid approach: separate functions for success cases, table-driven for error cases.
 
-See `internal/database/repo/users_test.go` for an example.
+See `internal/domains/users/domain_test.go` for an example.
 
 ### Code Generation
 
@@ -220,13 +240,13 @@ Packages calling other internal packages can **assume errors are already wrapped
 
 ```go
 // Good - just return the error
-user, err := users.Repo.CreateUser(ctx, db, params)
+user, err := d.repo.CreateUser(ctx, params)
 if err != nil {
     return err
 }
 
 // Good - add context without re-wrapping the stack
-user, err := users.Repo.CreateUser(ctx, db, params)
+user, err := d.repo.CreateUser(ctx, params)
 if err != nil {
     return errors.WithMessage(err, "while creating admin user")
 }
@@ -428,18 +448,19 @@ Use a **hybrid approach**: for some tests use separate functions, for others use
 - Cases requiring different setup or verification logic
 - Complex scenarios that don't fit a table format
 
-**Example** (see `internal/database/repo/users_test.go`):
+**Example** (see `internal/domains/users/domain_test.go`):
 
 ```go
 // Success case - separate function with detailed assertions
-func TestCreateUser(t *testing.T) {
+func TestDomain_Create(t *testing.T) {
     ctx := testutil.TestContext()
     db := testutil.TestDB(t, testutil.AutoRollback)
+    domain := users.NewDomain(db)
 
-    user, err := repo.CreateUser(ctx, db, repo.CreateUserParams{
+    user, err := domain.Create(ctx, users.CreateParams{
         Email:          "charlie@acme.test",
         Name:           "Charlie",
-        SSOProvider:    repo.SSOProviderGoogle,  // Use constants, not constructors
+        SSOProvider:    users.SSOProviderGoogle,  // Use constants, not constructors
         SSOSubject:     "charlie-google-id",
         OrganizationID: testutil.TestOrgAcme.ID,
     })
@@ -455,18 +476,18 @@ func TestCreateUser(t *testing.T) {
 }
 
 // Error cases - table-driven with expected error validation
-func TestCreateUser_Errors(t *testing.T) {
+func TestDomain_Create_Errors(t *testing.T) {
     tests := []struct {
         name    string
-        params  repo.CreateUserParams
+        params  users.CreateParams
         wantErr string  // Validate error contains expected message
     }{
         {
             name: "duplicate email",
-            params: repo.CreateUserParams{
+            params: users.CreateParams{
                 Email:          "andrew@acme.test",  // Already exists
                 Name:           "Andrew Duplicate",
-                SSOProvider:    repo.SSOProviderGoogle,
+                SSOProvider:    users.SSOProviderGoogle,
                 SSOSubject:     "andrew-dup-id",
                 OrganizationID: testutil.TestOrgAcme.ID,
             },
@@ -474,10 +495,10 @@ func TestCreateUser_Errors(t *testing.T) {
         },
         {
             name: "duplicate SSO subject",
-            params: repo.CreateUserParams{
+            params: users.CreateParams{
                 Email:          "different@acme.test",
                 Name:           "Different User",
-                SSOProvider:    repo.SSOProviderGoogle,
+                SSOProvider:    users.SSOProviderGoogle,
                 SSOSubject:     "andrew-google-id",  // Already exists
                 OrganizationID: testutil.TestOrgAcme.ID,
             },
@@ -490,8 +511,9 @@ func TestCreateUser_Errors(t *testing.T) {
         t.Run(tt.name, func(t *testing.T) {
             ctx := testutil.TestContext()
             db := testutil.TestDB(t, testutil.AutoRollback)  // Each subtest gets own transaction
+            domain := users.NewDomain(db)
 
-            _, err := repo.CreateUser(ctx, db, tt.params)
+            _, err := domain.Create(ctx, tt.params)
             require.Error(t, err)
             assert.Contains(t, err.Error(), tt.wantErr)
         })
