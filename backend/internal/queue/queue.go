@@ -53,38 +53,10 @@ func init() {
 	)
 }
 
-// Task represents a unit of work to be executed by a worker.
-type Task interface {
-	// Execute performs the task. The context is cancelled when the queue is stopping.
-	Execute(ctx context.Context) error
-	// Name returns a human-readable label for metrics grouping.
-	Name() string
-}
-
-// SimpleTask wraps a function with a name for simple inline tasks.
-type SimpleTask struct {
-	name string
-	fn   func(ctx context.Context) error
-}
-
-// NewTask creates a simple task from a function and name.
-func NewTask(name string, fn func(ctx context.Context) error) *SimpleTask {
-	return &SimpleTask{name: name, fn: fn}
-}
-
-// Execute implements Task.
-func (t *SimpleTask) Execute(ctx context.Context) error {
-	return t.fn(ctx)
-}
-
-// Name implements Task.
-func (t *SimpleTask) Name() string {
-	return t.name
-}
-
-// taskWrapper holds a task with its enqueue timestamp for metrics.
+// taskWrapper holds a task function with metadata.
 type taskWrapper struct {
-	task       Task
+	name       string
+	fn         func(context.Context) error
 	enqueuedAt time.Time
 }
 
@@ -119,19 +91,21 @@ func (q *Queue) Start() {
 	}
 }
 
-// Enqueue adds a task to the queue.
+// Enqueue adds a task function to the queue.
+// The name is used for metrics labeling.
 // Blocks until space is available, the context is cancelled, or the enqueue timeout is reached.
 // Returns nil on success, or an error if the context was cancelled or timeout reached.
-func (q *Queue) Enqueue(ctx context.Context, task Task) error {
+func (q *Queue) Enqueue(ctx context.Context, name string, fn func(context.Context) error) error {
 	timeoutCtx, cancel := context.WithTimeout(ctx, q.enqueueTimeout)
 	defer cancel()
 
 	wrapper := taskWrapper{
-		task:       task,
+		name:       name,
+		fn:         fn,
 		enqueuedAt: time.Now(),
 	}
 
-	attrs := metric.WithAttributes(attribute.String("task", task.Name()))
+	attrs := metric.WithAttributes(attribute.String("task", name))
 
 	select {
 	case q.tasks <- wrapper:
@@ -157,8 +131,7 @@ func (q *Queue) worker(id int) {
 	defer q.wg.Done()
 
 	for wrapper := range q.tasks {
-		name := wrapper.task.Name()
-		attrs := metric.WithAttributes(attribute.String("task", name))
+		attrs := metric.WithAttributes(attribute.String("task", wrapper.name))
 
 		// Record queue wait time
 		waitMs := float64(time.Since(wrapper.enqueuedAt).Milliseconds())
@@ -167,13 +140,13 @@ func (q *Queue) worker(id int) {
 
 		// Execute and record duration
 		start := time.Now()
-		err := wrapper.task.Execute(q.ctx)
+		err := wrapper.fn(q.ctx)
 		durationMs := float64(time.Since(start).Milliseconds())
 		taskDuration.Record(q.ctx, durationMs, attrs)
 
 		if err != nil {
 			tasksFailed.Add(q.ctx, 1, attrs)
-			logging.Errorf(q.ctx, "worker %d: task %s failed: %v", id, name, err)
+			logging.Errorf(q.ctx, "worker %d: task %s failed: %v", id, wrapper.name, err)
 		} else {
 			tasksProcessed.Add(q.ctx, 1, attrs)
 		}

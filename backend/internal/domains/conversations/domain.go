@@ -79,15 +79,8 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult,
 		return result, err
 	}
 
-	if err := d.queue.Enqueue(ctx, &Task{
-		Embedder:       d.embedder,
-		Q:              d.q,
-		MessageID:      result.Message.ID,
-		UserID:         params.UserID,
-		OrganizationID: params.OrganizationID,
-		Content:        params.Content,
-	}); err != nil {
-		return result, errors.Wrap(err, "failed to enqueue embedding")
+	if err := d.enqueueEmbedding(ctx, result.Message.ID, params.UserID, params.OrganizationID, params.Content); err != nil {
+		return result, err
 	}
 
 	return result, nil
@@ -160,15 +153,8 @@ func (d *Domain) SendMessage(ctx context.Context, params SendMessageParams) (sql
 		return msg, err
 	}
 
-	if err := d.queue.Enqueue(ctx, &Task{
-		Embedder:       d.embedder,
-		Q:              d.q,
-		MessageID:      msg.ID,
-		UserID:         params.UserID,
-		OrganizationID: params.OrganizationID,
-		Content:        params.Content,
-	}); err != nil {
-		return msg, errors.Wrap(err, "failed to enqueue embedding")
+	if err := d.enqueueEmbedding(ctx, msg.ID, params.UserID, params.OrganizationID, params.Content); err != nil {
+		return msg, err
 	}
 
 	return msg, nil
@@ -249,4 +235,27 @@ func validateConversationOwnership(ctx context.Context, q *sqlc.Queries, id, use
 	}
 
 	return nil
+}
+
+// enqueueEmbedding queues a task to generate and store an embedding for a message.
+func (d *Domain) enqueueEmbedding(ctx context.Context, messageID, userID, orgID uuid.UUID, content string) error {
+	return d.queue.Enqueue(ctx, "generate_message_embedding", func(ctx context.Context) error {
+		vector, err := d.embedder.EmbedText(ctx, content)
+		if err != nil {
+			return errors.Wrap(err, "failed to generate embedding")
+		}
+
+		err = d.q.UpsertConversationMessageVector(ctx, sqlc.UpsertConversationMessageVectorParams{
+			MessageID:      messageID,
+			UserID:         userID,
+			OrganizationID: orgID,
+			ToTsvector:     []byte(content),
+			Embedding:      vector,
+		})
+		if err != nil {
+			return errors.Wrap(err, "failed to store embedding")
+		}
+
+		return nil
+	})
 }
