@@ -1,0 +1,12 @@
+services:
+  server:
+    build: .
+    ports:
+      - "8080:8080"
+      - "6060:6060"
+    volumes:
+      - ~/.config/gcloud/application_default_credentials.json:/root/.config/gcloud/application_default_credentials.json:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - DATABASE_HOST=host.docker.internal

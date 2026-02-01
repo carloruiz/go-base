@@ -20,7 +20,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
 )
 
 // otelErrorHandler filters out noisy errors from the OTLP exporter.
@@ -54,7 +54,7 @@ func newResource(cfg config.Config) (*resource.Resource, error) {
 		resource.NewWithAttributes(
 			semconv.SchemaURL,
 			semconv.ServiceName(cfg.MetricsPrefix),
-			semconv.DeploymentEnvironment(string(cfg.Env)),
+			semconv.DeploymentEnvironmentName(string(cfg.Env)),
 			semconv.HostName(hostname),
 		),
 	)

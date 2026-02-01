@@ -46,10 +46,11 @@ setup-db:
 	cockroach sql --insecure --host=localhost:26258 -e "GRANT ALL ON DATABASE test_compliance_db TO test_webserver;"
 
 install:
+	brew install --cask orbstack
 	brew install cockroachdb/tap/cockroach@25.4
 
 cockroachdb:
-	cockroach start-single-node --insecure --store=.cockroach-data --advertise-addr='localhost' --sql-addr='localhost:26258' --background
+	cockroach start-single-node --insecure --store=.cockroach-data --advertise-addr='localhost' --sql-addr='localhost:26258' --http-addr='localhost:26260' --background
 
 localsql:
 	cockroach sql --insecure --host=localhost:26258
