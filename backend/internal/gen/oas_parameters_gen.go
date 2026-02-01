@@ -267,8 +267,8 @@ func decodeGetConversationParams(args [1]string, argsEscaped bool, r *http.Reque
 type SearchConversationsParams struct {
 	// Search query.
 	Q string
-	// Maximum number of results.
-	Limit OptInt `json:",omitempty,omitzero"`
+	// Maximum number of results (1-10).
+	Limit int
 }
 
 func unpackSearchConversationsParams(packed middleware.Parameters) (params SearchConversationsParams) {
@@ -284,9 +284,7 @@ func unpackSearchConversationsParams(packed middleware.Parameters) (params Searc
 			Name: "limit",
 			In:   "query",
 		}
-		if v, ok := packed[key]; ok {
-			params.Limit = v.(OptInt)
-		}
+		params.Limit = packed[key].(int)
 	}
 	return params
 }
@@ -329,11 +327,6 @@ func decodeSearchConversationsParams(args [0]string, argsEscaped bool, r *http.R
 			Err:  err,
 		}
 	}
-	// Set default value for query: limit.
-	{
-		val := int(20)
-		params.Limit.SetTo(val)
-	}
 	// Decode query: limit.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -344,28 +337,41 @@ func decodeSearchConversationsParams(args [0]string, argsEscaped bool, r *http.R
 
 		if err := q.HasParam(cfg); err == nil {
 			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
-				var paramsDotLimitVal int
-				if err := func() error {
-					val, err := d.DecodeValue()
-					if err != nil {
-						return err
-					}
-
-					c, err := conv.ToInt(val)
-					if err != nil {
-						return err
-					}
-
-					paramsDotLimitVal = c
-					return nil
-				}(); err != nil {
+				val, err := d.DecodeValue()
+				if err != nil {
 					return err
 				}
-				params.Limit.SetTo(paramsDotLimitVal)
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.Limit = c
 				return nil
 			}); err != nil {
 				return err
 			}
+			if err := func() error {
+				if err := (validate.Int{
+					MinSet:        true,
+					Min:           1,
+					MaxSet:        true,
+					Max:           10,
+					MinExclusive:  false,
+					MaxExclusive:  false,
+					MultipleOfSet: false,
+					MultipleOf:    0,
+					Pattern:       nil,
+				}).Validate(int64(params.Limit)); err != nil {
+					return errors.Wrap(err, "int")
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return err
 		}
 		return nil
 	}(); err != nil {

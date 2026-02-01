@@ -118,12 +118,19 @@ paths:
             type: string
         - name: limit
           in: query
-          required: false
-          description: Maximum number of results
+          required: true
+          description: Maximum number of results (1-10)
           schema:
             type: integer
-            default: 20
+            minimum: 1
+            maximum: 10
       responses:
+        "400":
+          description: Bad request - invalid parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrBadRequest"
         "200":
           description: Search results
           content:
@@ -347,6 +354,16 @@ components:
           type: string
           description: Human-readable error message
           example: "Resource not found"
+
+    ErrBadRequest:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Invalid request parameters"
 
     Conversation:
       type: object

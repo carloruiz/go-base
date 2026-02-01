@@ -10,6 +10,8 @@ import (
 	"github.com/cockroachdb/errors"
 )
 
+const maxSearchLimit = 10
+
 // CreateConversation implements gen.Handler.
 func (h *Handler) CreateConversation(ctx context.Context, req *gen.CreateConversationRequest) (gen.CreateConversationRes, error) {
 	user, ok := UserFromContext(ctx)
@@ -93,17 +95,31 @@ func (h *Handler) SearchConversations(ctx context.Context, params gen.SearchConv
 		return &gen.ErrUnauthorized{Message: "missing or invalid token"}, nil
 	}
 
-	// TODO: Implement search using SearchMessages query
-	// This requires:
-	// 1. Generating embedding for params.Q using embedding service
-	// 2. Calling SearchMessages with query, embedding, userID, orgID, limit
-	// 3. Fetching full conversation and message objects for each result
-	_ = user
-	_ = params.Q
-	_ = params.Limit
+	if params.Limit > maxSearchLimit {
+		return &gen.ErrBadRequest{Message: "limit exceeds maximum of 10"}, nil
+	}
+
+	results, err := h.conversations.SearchConversations(ctx, conversations.SearchParams{
+		Query:          params.Q,
+		UserID:         user.UserID,
+		OrganizationID: user.OrganizationID,
+		Limit:          int32(params.Limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	searchResults := make([]gen.SearchResult, len(results))
+	for i, r := range results {
+		searchResults[i] = gen.SearchResult{
+			Conversation: sqlcConversationToGen(r.Conversation),
+			Message:      sqlcMessageToGen(r.Message),
+			Score:        r.Score,
+		}
+	}
 
 	return &gen.SearchConversationsResponse{
-		Results: []gen.SearchResult{},
+		Results: searchResults,
 	}, nil
 }
 

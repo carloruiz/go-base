@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const innerSearchLimit = 20
+
 // Domain handles conversation business logic.
 type Domain struct {
 	pool     database.Pool
@@ -209,6 +211,74 @@ func (d *Domain) DeleteMessage(ctx context.Context, params DeleteMessageParams) 
 
 		return nil
 	})
+}
+
+// SearchParams contains the parameters for searching conversations.
+type SearchParams struct {
+	Query          string
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+	Limit          int32
+}
+
+// SearchResult contains a matched message with its conversation and relevance score.
+type SearchResult struct {
+	Conversation sqlc.Conversation
+	Message      sqlc.ConversationMessage
+	Score        float64
+}
+
+// SearchConversations performs hybrid search (keyword + semantic) on conversation messages.
+// Returns messages with their conversations, ranked by Reciprocal Rank Fusion score.
+// TODO: Add minimum score threshold to filter out low-relevance results.
+// TODO: Optimize DB round trips by joining messages and conversations in a single query.
+func (d *Domain) SearchConversations(ctx context.Context, params SearchParams) ([]SearchResult, error) {
+	if params.Limit <= 0 {
+		return nil, errors.New("limit must be greater than zero")
+	}
+
+	embedding, err := d.embedder.EmbedText(ctx, params.Query)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to generate embedding for query")
+	}
+
+	rows, err := d.q.SearchMessages(ctx, sqlc.SearchMessagesParams{
+		PlaintoTsquery: params.Query,
+		Embedding:      embedding,
+		UserID:         params.UserID,
+		OrganizationID: params.OrganizationID,
+		Limit:          innerSearchLimit,
+		Limit_2:        params.Limit,
+	})
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to search messages")
+	}
+
+	results := make([]SearchResult, 0, len(rows))
+	for _, row := range rows {
+		msg, err := d.q.GetConversationMessage(ctx, row.MessageID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return nil, errors.Wrap(err, "failed to get message")
+		}
+
+		conv, err := d.q.GetConversationByID(ctx, msg.ConversationID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return nil, errors.Wrap(err, "failed to get conversation")
+		}
+
+		results = append(results, SearchResult{
+			Conversation: conv,
+			Message:      msg,
+			Score:        float64(row.RrfScore),
+		})
+	}
+	return results, nil
 }
 
 // generateTitle creates a title from the first 10 words of the content.
