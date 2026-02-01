@@ -65,5 +65,8 @@ clean-test-db:
 	cockroach sql --insecure --host=localhost:26258 -e "DROP DATABASE IF EXISTS test_compliance_db;"
 	cockroach sql --insecure --host=localhost:26258 --user=test_webserver -e "CREATE DATABASE test_compliance_db;"
 
-test: clean-test-db
+migrate-test-db:
+	go run ./cmd/migrate-test
+
+test: clean-test-db migrate-test-db
 	go test ./...

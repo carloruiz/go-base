@@ -31,6 +31,8 @@ const (
 )
 
 // initSharedDB initializes the shared database connection and seeds fixtures once.
+// Migrations are run separately via `make migrate-test-db` before tests start,
+// so this function only connects and seeds fixtures.
 func initSharedDB() {
 	ctx := context.Background()
 
@@ -42,13 +44,8 @@ func initSharedDB() {
 	}
 	sharedPool = pool
 
-	// Run migrations (idempotent)
-	if err := database.Migrate(ctx, pool); err != nil {
-		setupErr = err
-		return
-	}
-
-	// Seed fixtures once
+	// Seed fixtures (idempotent with ON CONFLICT DO NOTHING).
+	// Multiple parallel test packages can safely call this.
 	seedFixtures(ctx, pool)
 }
 
