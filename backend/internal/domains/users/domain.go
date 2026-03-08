@@ -7,19 +7,20 @@ import (
 	"github.com/carloruiz/compliance/internal/domains/users/sqlc"
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Domain handles user business logic.
 type Domain struct {
-	pool database.Pool
-	q    *sqlc.Queries
+	db      database.Pool
+	queries *sqlc.Queries
 }
 
 // NewDomain creates a new users domain.
 func NewDomain(pool database.Pool) *Domain {
 	return &Domain{
-		pool: pool,
-		q:    sqlc.New(pool),
+		db:      pool,
+		queries: sqlc.New(pool),
 	}
 }
 
@@ -36,9 +37,11 @@ type CreateParams struct {
 func (d *Domain) Create(ctx context.Context, params CreateParams) (sqlc.User, error) {
 	var user sqlc.User
 
-	err := database.WithTx(ctx, d.pool, d.q, func(q *sqlc.Queries) error {
+	err := database.WithTx(ctx, d.db, func(tx pgx.Tx) error {
+		queriesTx := d.queries.WithTx(tx)
+
 		var err error
-		user, err = q.CreateUser(ctx, sqlc.CreateUserParams{
+		user, err = queriesTx.CreateUser(ctx, sqlc.CreateUserParams{
 			Email:       params.Email,
 			Name:        params.Name,
 			SsoProvider: string(params.SSOProvider),
@@ -48,7 +51,7 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (sqlc.User, er
 			return errors.Wrap(err, "failed to create user")
 		}
 
-		err = q.AddUserToOrganization(ctx, sqlc.AddUserToOrganizationParams{
+		err = queriesTx.AddUserToOrganization(ctx, sqlc.AddUserToOrganizationParams{
 			UserID:         user.ID,
 			OrganizationID: params.OrganizationID,
 		})
@@ -56,7 +59,7 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (sqlc.User, er
 			return errors.Wrap(err, "failed to add user to organization")
 		}
 
-		_, err = q.AddUserRole(ctx, sqlc.AddUserRoleParams{
+		_, err = queriesTx.AddUserRole(ctx, sqlc.AddUserRoleParams{
 			UserID:         user.ID,
 			OrganizationID: params.OrganizationID,
 			Role:           string(RoleAdmin),

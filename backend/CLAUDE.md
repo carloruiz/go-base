@@ -25,7 +25,7 @@ internal/domains/<domain>/
 
 ### Domain Structure
 
-Each domain has a `Pool` for transactions and a `*sqlc.Queries` for database operations:
+Each domain has a `db` (connection pool) and `queries` (sqlc-generated queries):
 
 ```go
 package conversations
@@ -36,16 +36,16 @@ import (
 )
 
 type Domain struct {
-    pool     database.Pool
-    q        *sqlc.Queries
+    db       database.Pool
+    queries  *sqlc.Queries
     queue    *queue.Queue      // optional: background jobs
     embedder embedding.Embedder // optional: external services
 }
 
 func NewDomain(pool database.Pool, q *queue.Queue, embedder embedding.Embedder) *Domain {
     return &Domain{
-        pool:     pool,
-        q:        sqlc.New(pool),
+        db:       pool,
+        queries:  sqlc.New(pool),
         queue:    q,
         embedder: embedder,
     }
@@ -54,18 +54,18 @@ func NewDomain(pool database.Pool, q *queue.Queue, embedder embedding.Embedder) 
 
 ### Non-Transactional Operations
 
-For simple queries, use `d.q` directly:
+For simple queries, use `d.queries` directly:
 
 ```go
 func (d *Domain) List(ctx context.Context, userID, orgID uuid.UUID) ([]sqlc.Conversation, error) {
-    return d.q.ListConversationsForUser(ctx, sqlc.ListConversationsForUserParams{
+    return d.queries.ListConversationsForUser(ctx, sqlc.ListConversationsForUserParams{
         UserID:         userID,
         OrganizationID: orgID,
     })
 }
 
 func (d *Domain) Get(ctx context.Context, id, userID, orgID uuid.UUID) (sqlc.Conversation, error) {
-    return d.q.GetConversation(ctx, sqlc.GetConversationParams{
+    return d.queries.GetConversation(ctx, sqlc.GetConversationParams{
         ID:             id,
         UserID:         userID,
         OrganizationID: orgID,
@@ -75,15 +75,17 @@ func (d *Domain) Get(ctx context.Context, id, userID, orgID uuid.UUID) (sqlc.Con
 
 ### Transactional Operations
 
-For multi-query operations, use `database.WithTx`. The generic function takes your queries object and provides a transaction-bound version to the callback:
+For multi-query operations, use `database.WithTx`. The callback receives a `pgx.Tx`; use `d.queries.WithTx(tx)` to create a transaction-bound queries object named `queriesTx`:
 
 ```go
 func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult, error) {
     var result CreateResult
 
-    err := database.WithTx(ctx, d.pool, d.q, func(q *sqlc.Queries) error {
+    err := database.WithTx(ctx, d.db, func(tx pgx.Tx) error {
+        queriesTx := d.queries.WithTx(tx)
+
         var err error
-        result.Conversation, err = q.CreateConversation(ctx, sqlc.CreateConversationParams{
+        result.Conversation, err = queriesTx.CreateConversation(ctx, sqlc.CreateConversationParams{
             UserID:         params.UserID,
             OrganizationID: params.OrganizationID,
             Title:          generateTitle(params.Content),
@@ -92,7 +94,7 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult,
             return errors.Wrap(err, "failed to create conversation")
         }
 
-        result.Message, err = q.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
+        result.Message, err = queriesTx.CreateConversationMessage(ctx, sqlc.CreateConversationMessageParams{
             ConversationID: result.Conversation.ID,
             Content:        params.Content,
             AiMessage:      false,
@@ -112,13 +114,15 @@ func (d *Domain) Create(ctx context.Context, params CreateParams) (CreateResult,
 }
 ```
 
+**Important:** Inside `WithTx` callbacks, always use `queriesTx` (not `d.queries`) for all database operations. Using `d.queries` bypasses the transaction. The `txlint` linter (`tools/txlint`) enforces this.
+
 ### Helper Functions
 
 Use unexported helpers for reusable logic within the domain:
 
 ```go
-func validateConversationOwnership(ctx context.Context, q *sqlc.Queries, id, userID, orgID uuid.UUID) error {
-    conv, err := q.GetConversationByID(ctx, id)
+func validateConversationOwnership(ctx context.Context, queries *sqlc.Queries, id, userID, orgID uuid.UUID) error {
+    conv, err := queries.GetConversationByID(ctx, id)
     if err != nil {
         if errors.Is(err, pgx.ErrNoRows) {
             return errors.WithStack(dbutil.ErrNotFound)

@@ -2,38 +2,56 @@ package example
 
 import "context"
 
+type Tx struct{}
+
 type Queries struct{}
 
+func (q *Queries) WithTx(tx Tx) *Queries { return q }
 func (q *Queries) CreateUser(ctx context.Context, name string) error {
 	return nil
 }
 
-type DB struct {
-	*Queries
+type Pool struct{}
+
+func WithTx(ctx context.Context, pool Pool, fn func(tx Tx) error) error {
+	return fn(Tx{})
 }
 
-func (d *DB) WithTx(ctx context.Context, fn func(tx *DB) error) error {
-	return fn(d)
+type Database struct{}
+
+func (db Database) WithTx(ctx context.Context, fn func(tx Tx) error) error {
+	return fn(Tx{})
 }
 
-func good(ctx context.Context, db *DB) {
-	// This is correct - using tx inside the callback
-	db.WithTx(ctx, func(tx *DB) error {
-		return tx.CreateUser(ctx, "alice")
+type Domain struct {
+	db      Pool
+	queries *Queries
+}
+
+func good(ctx context.Context, d *Domain) {
+	// Correct: uses queriesTx inside the callback
+	WithTx(ctx, d.db, func(tx Tx) error {
+		queriesTx := d.queries.WithTx(tx)
+		return queriesTx.CreateUser(ctx, "alice")
 	})
 }
 
-func bad(ctx context.Context, db *DB) {
-	// This is wrong - using db instead of tx
-	db.WithTx(ctx, func(tx *DB) error {
-		return db.CreateUser(ctx, "alice") // want `use of outer "db" inside WithTx callback; use the tx parameter instead`
+func bad(ctx context.Context, d *Domain) {
+	// Wrong: uses d.queries inside the callback
+	WithTx(ctx, d.db, func(tx Tx) error {
+		return d.queries.CreateUser(ctx, "alice") // want `use of .queries inside WithTx callback; use queriesTx instead`
 	})
 }
 
-func badMultiple(ctx context.Context, db *DB) {
-	db.WithTx(ctx, func(tx *DB) error {
-		db.CreateUser(ctx, "alice") // want `use of outer "db" inside WithTx callback; use the tx parameter instead`
-		db.CreateUser(ctx, "bob")   // want `use of outer "db" inside WithTx callback; use the tx parameter instead`
+func badMethodStyle(ctx context.Context, d *Domain, db Database) {
+	// Wrong: selector-style WithTx call with d.queries in body
+	db.WithTx(ctx, func(tx Tx) error {
+		d.queries.CreateUser(ctx, "alice") // want `use of .queries inside WithTx callback; use queriesTx instead`
 		return nil
 	})
+}
+
+func goodOutsideTx(ctx context.Context, d *Domain) {
+	// Fine: d.queries outside of WithTx
+	d.queries.CreateUser(ctx, "alice")
 }

@@ -1,5 +1,5 @@
-// Package txlint provides a linter that detects accidental use of outer DB
-// variables inside WithTx callbacks.
+// Package txlint provides a linter that detects accidental use of
+// d.queries inside database.WithTx callbacks.
 package txlint
 
 import (
@@ -12,7 +12,7 @@ import (
 
 var Analyzer = &analysis.Analyzer{
 	Name:     "txlint",
-	Doc:      "checks for accidental use of outer DB inside WithTx callbacks",
+	Doc:      "checks for accidental use of d.queries inside WithTx callbacks",
 	Run:      run,
 	Requires: []*analysis.Analyzer{inspect.Analyzer},
 }
@@ -20,7 +20,6 @@ var Analyzer = &analysis.Analyzer{
 func run(pass *analysis.Pass) (interface{}, error) {
 	inspect := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 
-	// Find all CallExpr nodes
 	nodeFilter := []ast.Node{
 		(*ast.CallExpr)(nil),
 	}
@@ -28,47 +27,80 @@ func run(pass *analysis.Pass) (interface{}, error) {
 	inspect.Preorder(nodeFilter, func(n ast.Node) {
 		call := n.(*ast.CallExpr)
 
-		// Check if this is a call to a method named WithTx
-		sel, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "WithTx" {
+		if !isWithTxCall(call) {
 			return
 		}
 
-		// Get the receiver variable
-		receiverIdent, ok := sel.X.(*ast.Ident)
-		if !ok {
-			return
-		}
-
-		// The callback should be the last argument (typically second: ctx, fn)
-		if len(call.Args) < 2 {
-			return
-		}
-
+		// The callback is the last argument
 		lastArg := call.Args[len(call.Args)-1]
 		funcLit, ok := lastArg.(*ast.FuncLit)
 		if !ok {
 			return
 		}
 
-		// Walk the function literal and check for uses of the receiver
+		// Walk the callback body looking for selector expressions
+		// accessing ".queries" on any receiver, except for the
+		// allowed pattern: d.queries.WithTx(tx)
 		ast.Inspect(funcLit.Body, func(n ast.Node) bool {
-			ident, ok := n.(*ast.Ident)
+			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {
 				return true
 			}
-
-			// Check if this identifier refers to the same object as the receiver
-			if ident.Name == receiverIdent.Name {
-				obj := pass.TypesInfo.Uses[ident]
-				receiverObj := pass.TypesInfo.Uses[receiverIdent]
-				if obj != nil && receiverObj != nil && obj == receiverObj {
-					pass.Reportf(ident.Pos(), "use of outer %q inside WithTx callback; use the tx parameter instead", ident.Name)
-				}
+			if sel.Sel.Name != "queries" {
+				return true
 			}
+
+			// Allow d.queries.WithTx(...) — the initialization pattern
+			if isWithTxReceiver(sel, funcLit.Body) {
+				return true
+			}
+
+			pass.Reportf(sel.Pos(), "use of .queries inside WithTx callback; use queriesTx instead")
 			return true
 		})
 	})
 
 	return nil, nil
+}
+
+// isWithTxReceiver checks if the .queries selector is the receiver of a
+// .WithTx() call, i.e. the pattern d.queries.WithTx(tx).
+func isWithTxReceiver(sel *ast.SelectorExpr, body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		callExpr, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		outerSel, ok := callExpr.Fun.(*ast.SelectorExpr)
+		if !ok || outerSel.Sel.Name != "WithTx" {
+			return true
+		}
+		if outerSel.X == sel {
+			found = true
+		}
+		return true
+	})
+	return found
+}
+
+// isWithTxCall checks if the call is to a function/method named WithTx.
+func isWithTxCall(call *ast.CallExpr) bool {
+	if len(call.Args) < 2 {
+		return false
+	}
+
+	switch fn := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		// database.WithTx(...) or obj.WithTx(...)
+		return fn.Sel.Name == "WithTx"
+	case *ast.Ident:
+		// WithTx(...) direct call
+		return fn.Name == "WithTx"
+	}
+
+	return false
 }

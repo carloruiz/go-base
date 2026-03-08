@@ -18,21 +18,15 @@ type Pool interface {
 	Begin(context.Context) (pgx.Tx, error)
 }
 
-// WithTxer is implemented by sqlc-generated Queries types.
-type WithTxer[T any] interface {
-	WithTx(tx pgx.Tx) T
-}
-
 // WithTx executes fn within a database transaction.
-// The sqlc-generated Queries type is passed to fn with the transaction bound.
-func WithTx[Q WithTxer[Q]](ctx context.Context, pool Pool, q Q, fn func(q Q) error) error {
+func WithTx(ctx context.Context, pool Pool, fn func(tx pgx.Tx) error) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return errors.Wrap(err, "begin transaction")
 	}
 	defer tx.Rollback(ctx)
 
-	if err := fn(q.WithTx(tx)); err != nil {
+	if err := fn(tx); err != nil {
 		return errors.WithStack(err)
 	}
 	return errors.Wrap(tx.Commit(ctx), "commit transaction")
