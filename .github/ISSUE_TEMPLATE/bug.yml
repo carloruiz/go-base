@@ -1,0 +1,41 @@
+name: Bug
+description: Report a bug
+labels: ["type:Bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Internal note:** Every bug **must** have a parent Feature issue and exactly one team label (e.g. `team:Sandbox`).
+
+  - type: input
+    id: parent-feature
+    attributes:
+      label: Parent Feature
+      description: Link to the parent Feature issue.
+      placeholder: "#123"
+    validations:
+      required: true
+
+  - type: textarea
+    id: observed-behavior
+    attributes:
+      label: Observed bad behavior
+      description: What is happening? Include steps to reproduce if possible.
+    validations:
+      required: true
+
+  - type: textarea
+    id: user-impact
+    attributes:
+      label: User impact
+      description: How does this bug affect users?
+    validations:
+      required: true
+
+  - type: textarea
+    id: severity
+    attributes:
+      label: Severity
+      description: How severe is this bug? Consider frequency, data impact, and whether there is a workaround.
+    validations:
+      required: true

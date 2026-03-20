@@ -1,0 +1,52 @@
+name: Task
+description: A task that implements part of a Feature
+labels: ["type:Task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Internal note:** Every task **must** have a parent Feature issue and exactly one team label (e.g. `team:Server`, `team:UI`).
+
+  - type: input
+    id: parent-feature
+    attributes:
+      label: Parent Feature
+      description: Link to the parent Feature issue.
+      placeholder: "#123"
+    validations:
+      required: true
+
+  - type: textarea
+    id: why-important
+    attributes:
+      label: Why this task is important
+      description: Explain why this task matters in the context of the parent feature.
+    validations:
+      required: true
+
+  - type: textarea
+    id: implementation-plan
+    attributes:
+      label: Implementation plan
+      description: Break down the work into steps. Use checkboxes or link sub-issues as needed.
+      placeholder: |
+        - [ ] Step 1
+        - [ ] Step 2
+    validations:
+      required: true
+
+  - type: textarea
+    id: testing-plan
+    attributes:
+      label: Testing plan
+      description: How will this task be tested?
+    validations:
+      required: true
+
+  - type: textarea
+    id: rollout-plan
+    attributes:
+      label: Rollout plan
+      description: How will this be rolled out? Include any feature flags, phased rollout steps, or monitoring considerations.
+    validations:
+      required: true

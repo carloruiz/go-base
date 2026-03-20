@@ -1,0 +1,35 @@
+name: Feature
+description: Request a new feature
+labels: ["type:Feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Internal note:** Please also select the labels for all applicable teams (e.g. `team:Server`, `team:UI`).
+
+  - type: textarea
+    id: describe-feature
+    attributes:
+      label: Describe the feature
+      description: A clear description of the feature you'd like to see.
+      placeholder: What should it do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: why-users-like-it
+    attributes:
+      label: Why will users like it?
+      description: Explain the value this feature brings to users.
+      placeholder: What problem does it solve or what experience does it improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: evaluate-usage
+    attributes:
+      label: How will usage be evaluated?
+      description: How will we measure the success or adoption of this feature?
+      placeholder: Metrics, signals, or criteria to track.
+    validations:
+      required: true
