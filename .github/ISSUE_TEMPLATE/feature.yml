@@ -5,7 +5,19 @@ body:
   - type: markdown
     attributes:
       value: |
-        > **Internal note:** Please also select the labels for all applicable teams (e.g. `team:Server`, `team:UI`).
+        > **Internal note:** Select all teams that will be involved in this feature.
+
+  - type: checkboxes
+    id: teams
+    attributes:
+      label: Teams
+      description: Select all teams that apply.
+      options:
+        - label: UI
+        - label: Server
+        - label: Sandbox
+        - label: Infrastructure
+        - label: Agent
 
   - type: textarea
     id: describe-feature

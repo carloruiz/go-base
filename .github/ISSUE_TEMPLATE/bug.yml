@@ -5,7 +5,21 @@ body:
   - type: markdown
     attributes:
       value: |
-        > **Internal note:** Every bug **must** have a parent Feature issue and exactly one team label (e.g. `team:Sandbox`).
+        > **Internal note:** Every bug **must** have a parent Feature issue and exactly one team label.
+
+  - type: dropdown
+    id: team
+    attributes:
+      label: Team
+      description: Select the responsible team.
+      options:
+        - UI
+        - Server
+        - Sandbox
+        - Infrastructure
+        - Agent
+    validations:
+      required: true
 
   - type: input
     id: parent-feature
