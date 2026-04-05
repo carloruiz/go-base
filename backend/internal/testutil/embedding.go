@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/carloruiz/compliance/internal/embedding"
-	"github.com/carloruiz/compliance/internal/queue"
+	"github.com/carloruiz/albus/internal/embedding"
+	"github.com/carloruiz/albus/internal/queue"
 	"github.com/pgvector/pgvector-go"
 )
 

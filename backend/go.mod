@@ -1,4 +1,4 @@
-module github.com/carloruiz/compliance
+module github.com/carloruiz/albus
 
 go 1.25.5
 

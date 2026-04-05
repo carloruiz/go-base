@@ -3,9 +3,9 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/carloruiz/compliance/internal/config"
-	"github.com/carloruiz/compliance/internal/logging"
-	"github.com/carloruiz/compliance/internal/secretstore"
+	"github.com/carloruiz/albus/internal/config"
+	"github.com/carloruiz/albus/internal/logging"
+	"github.com/carloruiz/albus/internal/secretstore"
 	"github.com/cockroachdb/errors"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"

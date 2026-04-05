@@ -3,9 +3,9 @@ package users_test
 import (
 	"testing"
 
-	"github.com/carloruiz/compliance/internal/domains/users"
-	"github.com/carloruiz/compliance/internal/domains/users/sqlc"
-	"github.com/carloruiz/compliance/internal/testutil"
+	"github.com/carloruiz/albus/internal/domains/users"
+	"github.com/carloruiz/albus/internal/domains/users/sqlc"
+	"github.com/carloruiz/albus/internal/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

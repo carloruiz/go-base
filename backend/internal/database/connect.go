@@ -3,7 +3,7 @@ package database
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/config"
+	"github.com/carloruiz/albus/internal/config"
 	"github.com/cockroachdb/errors"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

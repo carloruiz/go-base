@@ -7,7 +7,7 @@ import (
 
 	secretmanager "cloud.google.com/go/secretmanager/apiv1"
 	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
-	"github.com/carloruiz/compliance/internal/logging"
+	"github.com/carloruiz/albus/internal/logging"
 	"github.com/cockroachdb/errors"
 )
 

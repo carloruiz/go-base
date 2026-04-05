@@ -7,7 +7,7 @@ import (
 	"net/http/pprof"
 	"runtime"
 
-	"github.com/carloruiz/compliance/internal/logging"
+	"github.com/carloruiz/albus/internal/logging"
 )
 
 // DebugServer serves pprof endpoints for debugging.

@@ -3,9 +3,9 @@ package api
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/domains/conversations"
-	"github.com/carloruiz/compliance/internal/gen"
-	"github.com/carloruiz/compliance/internal/health"
+	"github.com/carloruiz/albus/internal/domains/conversations"
+	"github.com/carloruiz/albus/internal/gen"
+	"github.com/carloruiz/albus/internal/health"
 )
 
 // Handler implements the generated gen.Handler interface.

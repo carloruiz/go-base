@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/carloruiz/compliance/internal/config"
+	"github.com/carloruiz/albus/internal/config"
 	"github.com/cockroachdb/errors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel"
@@ -38,7 +38,7 @@ func (otelErrorHandler) Handle(err error) {
 type OtelShutdownFunc func(context.Context) error
 
 // extractPackageName extracts the last segment from a package path.
-// For example, "github.com/carloruiz/compliance/server" returns "server".
+// For example, "github.com/carloruiz/albus/server" returns "server".
 func extractPackageName(scopeName string) string {
 	if idx := strings.LastIndex(scopeName, "/"); idx != -1 {
 		return scopeName[idx+1:]

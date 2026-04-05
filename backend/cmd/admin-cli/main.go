@@ -4,9 +4,9 @@ import (
 	"context"
 	"os"
 
-	"github.com/carloruiz/compliance/cmd/admin-cli/cmd"
-	"github.com/carloruiz/compliance/internal/config"
-	"github.com/carloruiz/compliance/internal/logging"
+	"github.com/carloruiz/albus/cmd/admin-cli/cmd"
+	"github.com/carloruiz/albus/internal/config"
+	"github.com/carloruiz/albus/internal/logging"
 )
 
 func main() {

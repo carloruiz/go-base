@@ -3,7 +3,7 @@ package cmd
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/config"
+	"github.com/carloruiz/albus/internal/config"
 	"github.com/spf13/cobra"
 )
 
@@ -16,7 +16,7 @@ func Execute(ctx context.Context, cfg config.Config) error {
 func rootCmd(cfg config.Config) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "admin-cli",
-		Short: "Admin CLI for compliance backend operations",
+		Short: "Admin CLI for albus backend operations",
 	}
 	cmd.AddCommand(serverCmd(cfg))
 	return cmd

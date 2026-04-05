@@ -59,7 +59,7 @@ func NewProductionLogger() *zap.Logger {
 	// Add OTLP core if LoggerProvider is configured
 	loggerProvider := global.GetLoggerProvider()
 	if loggerProvider != nil {
-		otelCore := otelzap.NewCore("github.com/carloruiz/compliance", otelzap.WithLoggerProvider(loggerProvider))
+		otelCore := otelzap.NewCore("github.com/carloruiz/albus", otelzap.WithLoggerProvider(loggerProvider))
 		cores = append(cores, otelCore)
 	}
 

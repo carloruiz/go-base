@@ -5,13 +5,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/carloruiz/compliance/internal/database"
+	"github.com/carloruiz/albus/internal/database"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
-	testDSN = "postgres://test_webserver@localhost:26258/test_compliance_db?sslmode=disable"
+	testDSN = "postgres://test_webserver@localhost:26258/test_albus_db?sslmode=disable"
 )
 
 var (

@@ -3,9 +3,9 @@ package conversations_test
 import (
 	"testing"
 
-	"github.com/carloruiz/compliance/internal/dbutil"
-	"github.com/carloruiz/compliance/internal/domains/conversations"
-	"github.com/carloruiz/compliance/internal/testutil"
+	"github.com/carloruiz/albus/internal/dbutil"
+	"github.com/carloruiz/albus/internal/domains/conversations"
+	"github.com/carloruiz/albus/internal/testutil"
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"

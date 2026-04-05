@@ -1,4 +1,4 @@
-# Claude Instructions for Compliance Backend
+# Claude Instructions for Albus Backend
 
 ## Domains
 
@@ -31,8 +31,8 @@ Each domain has a `db` (connection pool) and `queries` (sqlc-generated queries):
 package conversations
 
 import (
-    "github.com/carloruiz/compliance/internal/database"
-    "github.com/carloruiz/compliance/internal/domains/conversations/sqlc"
+    "github.com/carloruiz/albus/internal/database"
+    "github.com/carloruiz/albus/internal/domains/conversations/sqlc"
 )
 
 type Domain struct {
@@ -438,7 +438,7 @@ The Handler struct must implement all methods in `gen.Handler` interface.
 Use the `logging` package with context:
 
 ```go
-import "github.com/carloruiz/compliance/internal/logging"
+import "github.com/carloruiz/albus/internal/logging"
 
 logging.Debugf(ctx, "debug message: %s", value)
 logging.Infof(ctx, "info message: %s", value)
@@ -455,7 +455,7 @@ Metrics use OpenTelemetry and are exported to the configured OTLP endpoint (Data
 
 **Naming convention:** `<service>.<module>.<metric_name>`
 
-The service prefix is configured via `metrics_prefix` in config (default: "compliance").
+The service prefix is configured via `metrics_prefix` in config (default: "albus").
 
 ```go
 import (
@@ -463,17 +463,17 @@ import (
     "go.opentelemetry.io/otel/metric"
 )
 
-var meter = otel.Meter("github.com/carloruiz/compliance/<module>")
+var meter = otel.Meter("github.com/carloruiz/albus/<module>")
 
 // Counter
 var requestCounter, _ = meter.Int64Counter(
-    "compliance.module.requests_total",
+    "albus.module.requests_total",
     metric.WithDescription("Total requests"),
 )
 
 // Histogram
 var latencyHistogram, _ = meter.Float64Histogram(
-    "compliance.module.latency_ms",
+    "albus.module.latency_ms",
     metric.WithDescription("Latency in milliseconds"),
 )
 
@@ -593,6 +593,16 @@ func TestDomain_Create_Errors(t *testing.T) {
 - Use exported constants (`users.SSOProviderGoogle`) instead of constructors in tests
 - Validate error messages contain expected constraint names or error types
 - Test fixtures (e.g., `testutil.TestUserAndrew`) are seeded once and available in all tests
+
+## GitHub Issues
+
+Issue templates are in `../.github/ISSUE_TEMPLATE/`. There are three types:
+
+- **Feature** (`feature.yml`) — label: `type:Feature`. Multi-select team checkboxes. Sections: describe the feature, why users will like it, how usage will be evaluated.
+- **Task** (`task.yml`) — label: `type:Task`. Must have a parent Feature and exactly one team. Sections: why important, implementation plan, testing plan, rollout plan.
+- **Bug** (`bug.yml`) — label: `type:Bug`. Must have a parent Feature and exactly one team. Sections: observed bad behavior, user impact, severity.
+
+Teams: UI, Server, Sandbox, Infrastructure, Agent. Team labels are applied automatically via the `issue-team-label` GitHub Action (`../.github/workflows/issue-team-label.yml`).
 
 ## Git Commit Best Practices
 

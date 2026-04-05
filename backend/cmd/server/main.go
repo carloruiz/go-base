@@ -6,11 +6,11 @@ import (
 	// Automatically sets GOMAXPROCS to match container CPU quota.
 	_ "go.uber.org/automaxprocs"
 
-	"github.com/carloruiz/compliance/internal/config"
-	"github.com/carloruiz/compliance/internal/database"
-	"github.com/carloruiz/compliance/internal/health"
-	"github.com/carloruiz/compliance/internal/logging"
-	"github.com/carloruiz/compliance/internal/server"
+	"github.com/carloruiz/albus/internal/config"
+	"github.com/carloruiz/albus/internal/database"
+	"github.com/carloruiz/albus/internal/health"
+	"github.com/carloruiz/albus/internal/logging"
+	"github.com/carloruiz/albus/internal/server"
 )
 
 func main() {

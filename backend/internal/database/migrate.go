@@ -3,8 +3,8 @@ package database
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/db"
-	"github.com/carloruiz/compliance/internal/logging"
+	"github.com/carloruiz/albus/db"
+	"github.com/carloruiz/albus/internal/logging"
 	"github.com/cockroachdb/errors"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/cockroachdb"

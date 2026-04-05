@@ -16,4 +16,4 @@ linters-settings:
           - pkg: "errors"
             desc: "Use github.com/cockroachdb/errors instead"
           - pkg: "log"
-            desc: "Use github.com/carloruiz/compliance/internal/logging instead"
+            desc: "Use github.com/carloruiz/albus/internal/logging instead"

@@ -7,7 +7,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/carloruiz/compliance/internal/logging"
+	"github.com/carloruiz/albus/internal/logging"
 )
 
 // AwaitShutdownSignals blocks until a shutdown signal is received and the drain delay has passed.

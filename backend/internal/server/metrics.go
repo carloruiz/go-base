@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	meter           = otel.Meter("github.com/carloruiz/compliance/server")
+	meter           = otel.Meter("github.com/carloruiz/albus/server")
 	requestCounter  metric.Int64Counter
 	requestDuration metric.Float64Histogram
 )

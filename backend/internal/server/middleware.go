@@ -7,9 +7,9 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/carloruiz/compliance/internal/api"
-	"github.com/carloruiz/compliance/internal/gen"
-	"github.com/carloruiz/compliance/internal/logging"
+	"github.com/carloruiz/albus/internal/api"
+	"github.com/carloruiz/albus/internal/gen"
+	"github.com/carloruiz/albus/internal/logging"
 	"github.com/cockroachdb/errors"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"

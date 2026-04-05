@@ -5,14 +5,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/carloruiz/compliance/internal/logging"
+	"github.com/carloruiz/albus/internal/logging"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
 
 var (
-	meter           = otel.Meter("github.com/carloruiz/compliance/queue")
+	meter           = otel.Meter("github.com/carloruiz/albus/queue")
 	tasksEnqueued   metric.Int64Counter
 	tasksProcessed  metric.Int64Counter
 	tasksFailed     metric.Int64Counter

@@ -2,10 +2,10 @@ port: 8080
 debug_port: 6060
 jwt_secret: "your-secret-key"
 drain_delay: 0s
-gcp_project: "compliance-484015"
+gcp_project: "albus-484015"
 json_logging: true
 otel_endpoint: otlp.us5.datadoghq.com
-metrics_prefix: compliance
+metrics_prefix: albus
 
 google_api_key: ""
 
@@ -23,7 +23,7 @@ database:
   port: 26258
   user: webserver
   password: ""
-  name: compliance_db
+  name: albus_db
   ssl_mode: disable
   max_conns: 5
   min_conns: 1

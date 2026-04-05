@@ -3,10 +3,10 @@ package api
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/dbutil"
-	"github.com/carloruiz/compliance/internal/domains/conversations"
-	"github.com/carloruiz/compliance/internal/domains/conversations/sqlc"
-	"github.com/carloruiz/compliance/internal/gen"
+	"github.com/carloruiz/albus/internal/dbutil"
+	"github.com/carloruiz/albus/internal/domains/conversations"
+	"github.com/carloruiz/albus/internal/domains/conversations/sqlc"
+	"github.com/carloruiz/albus/internal/gen"
 	"github.com/cockroachdb/errors"
 )
 

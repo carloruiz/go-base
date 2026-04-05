@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/carloruiz/compliance/internal/logging"
-	"github.com/carloruiz/compliance/internal/secretstore"
+	"github.com/carloruiz/albus/internal/logging"
+	"github.com/carloruiz/albus/internal/secretstore"
 	"github.com/cockroachdb/errors"
 	"github.com/spf13/viper"
 )
@@ -88,7 +88,7 @@ type Config struct {
 	GCPProject string `mapstructure:"gcp_project"`
 	// JSONLogging enables JSON-formatted log output. Defaults to true.
 	JSONLogging bool `mapstructure:"json_logging"`
-	// MetricsPrefix is the prefix added to all exported metrics (e.g., "compliance").
+	// MetricsPrefix is the prefix added to all exported metrics (e.g., "albus").
 	MetricsPrefix string `mapstructure:"metrics_prefix"`
 	// Database holds database connection configuration.
 	Database DatabaseConfig `mapstructure:"database"`

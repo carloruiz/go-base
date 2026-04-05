@@ -36,14 +36,14 @@ setup-db:
 	# Real local DB
 	cockroach sql --insecure --host=localhost:26258 -e "CREATE USER IF NOT EXISTS webserver;"
 	cockroach sql --insecure --host=localhost:26258 -e "ALTER USER webserver CREATEDB VIEWACTIVITY;"
-	cockroach sql --insecure --host=localhost:26258 --user=webserver -e "CREATE DATABASE IF NOT EXISTS compliance_db;"
-	cockroach sql --insecure --host=localhost:26258 --user=webserver -e "CREATE DATABASE IF NOT EXISTS compliance_db;"
-	cockroach sql --insecure --host=localhost:26258 -e "GRANT ALL ON DATABASE compliance_db TO webserver;"
+	cockroach sql --insecure --host=localhost:26258 --user=webserver -e "CREATE DATABASE IF NOT EXISTS albus_db;"
+	cockroach sql --insecure --host=localhost:26258 --user=webserver -e "CREATE DATABASE IF NOT EXISTS albus_db;"
+	cockroach sql --insecure --host=localhost:26258 -e "GRANT ALL ON DATABASE albus_db TO webserver;"
 	# Testing local DB
 	cockroach sql --insecure --host=localhost:26258 -e "CREATE USER IF NOT EXISTS test_webserver;"
 	cockroach sql --insecure --host=localhost:26258 -e "ALTER USER test_webserver CREATEDB VIEWACTIVITY;"
-	cockroach sql --insecure --host=localhost:26258 --user=test_webserver -e "CREATE DATABASE IF NOT EXISTS test_compliance_db;"
-	cockroach sql --insecure --host=localhost:26258 -e "GRANT ALL ON DATABASE test_compliance_db TO test_webserver;"
+	cockroach sql --insecure --host=localhost:26258 --user=test_webserver -e "CREATE DATABASE IF NOT EXISTS test_albus_db;"
+	cockroach sql --insecure --host=localhost:26258 -e "GRANT ALL ON DATABASE test_albus_db TO test_webserver;"
 
 install:
 	brew install --cask orbstack
@@ -63,8 +63,8 @@ migration:
 	echo "Created db/migrations/$${ts}_$(name).down.sql"
 
 clean-test-db:
-	cockroach sql --insecure --host=localhost:26258 -e "DROP DATABASE IF EXISTS test_compliance_db;"
-	cockroach sql --insecure --host=localhost:26258 --user=test_webserver -e "CREATE DATABASE test_compliance_db;"
+	cockroach sql --insecure --host=localhost:26258 -e "DROP DATABASE IF EXISTS test_albus_db;"
+	cockroach sql --insecure --host=localhost:26258 --user=test_webserver -e "CREATE DATABASE test_albus_db;"
 
 migrate-test-db:
 	go run ./cmd/migrate-test

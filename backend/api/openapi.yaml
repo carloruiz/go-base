@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
-  title: Compliance API
-  description: Compliance service REST API
+  title: Albus API
+  description: Albus service REST API
   version: 1.0.0
 
 servers:

@@ -3,8 +3,8 @@ package users
 import (
 	"context"
 
-	"github.com/carloruiz/compliance/internal/database"
-	"github.com/carloruiz/compliance/internal/domains/users/sqlc"
+	"github.com/carloruiz/albus/internal/database"
+	"github.com/carloruiz/albus/internal/domains/users/sqlc"
 	"github.com/cockroachdb/errors"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
